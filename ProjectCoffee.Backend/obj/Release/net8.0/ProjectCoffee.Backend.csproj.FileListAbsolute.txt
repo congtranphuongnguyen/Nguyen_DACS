@@ -138,3 +138,15 @@ C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\obj\Re
 C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\obj\Release\net8.0\ProjectCoffee.Backend.pdb
 C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\obj\Release\net8.0\ProjectCoffee.Backend.genruntimeconfig.cache
 C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\obj\Release\net8.0\ref\ProjectCoffee.Backend.dll
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\web.config
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\appsettings.Development.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\appsettings.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\ProjectCoffee.Backend.deps.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\ProjectCoffee.Backend.runtimeconfig.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\ProjectCoffee.Backend.staticwebassets.endpoints.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\publish_output\ProjectCoffee.Backend\web.config
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\publish_output\ProjectCoffee.Backend\appsettings.Development.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\publish_output\ProjectCoffee.Backend\appsettings.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\publish_output\ProjectCoffee.Backend\ProjectCoffee.Backend.deps.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\publish_output\ProjectCoffee.Backend\ProjectCoffee.Backend.runtimeconfig.json
+C:\Users\Acer\OneDrive\Tài liệu\Project-Coffee\ProjectCoffee.Backend\bin\Release\net8.0\publish_output\ProjectCoffee.Backend\publish_output\ProjectCoffee.Backend\ProjectCoffee.Backend.staticwebassets.endpoints.json
