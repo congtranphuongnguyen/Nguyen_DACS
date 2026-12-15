@@ -19,6 +19,52 @@
         {
           "name": "ASPNETCORE_ENVIRONMENT",
           "value": "Production"
+        },
+        {
+          "name": "Jwt__Issuer",
+          "value": "ProjectCoffee.Backend"
+        },
+        {
+          "name": "Jwt__Audience",
+          "value": "ProjectCoffee.Frontend"
+        },
+        {
+          "name": "Jwt__ExpiryMinutes",
+          "value": "60"
+        },
+        {
+          "name": "CorsSettings__AllowedOrigins",
+          "value": "https://REPLACE_WITH_FRONTEND_DOMAIN"
+        },
+        {
+          "name": "SePayQr__Bank",
+          "value": "REPLACE_WITH_BANK_NAME"
+        },
+        {
+          "name": "SePayQr__AccountNumber",
+          "value": "REPLACE_WITH_ACCOUNT_NUMBER"
+        },
+        {
+          "name": "SePayQr__AccountName",
+          "value": "REPLACE_WITH_ACCOUNT_NAME"
+        },
+        {
+          "name": "SePayQr__Template",
+          "value": "compact"
+        },
+        {
+          "name": "SePayQr__Prefix",
+          "value": "COFFEE"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "ConnectionStrings__DefaultConnection",
+          "valueFrom": "arn:aws:secretsmanager:ap-southeast-1:REPLACE_WITH_AWS_ACCOUNT_ID:secret:project-coffee/db-connection"
+        },
+        {
+          "name": "Jwt__SecretKey",
+          "valueFrom": "arn:aws:secretsmanager:ap-southeast-1:REPLACE_WITH_AWS_ACCOUNT_ID:secret:project-coffee/jwt-secret"
         }
       ],
       "logConfiguration": {
@@ -36,6 +82,6 @@
   ],
   "cpu": "256",
   "memory": "512",
-  "executionRoleArn": "arn:aws:iam::123456789012:role/ecsTaskExecutionRole",
-  "taskRoleArn": "arn:aws:iam::123456789012:role/ecsTaskRole"
+  "executionRoleArn": "arn:aws:iam::REPLACE_WITH_AWS_ACCOUNT_ID:role/project-coffee-ecs-execution-role",
+  "taskRoleArn": "arn:aws:iam::REPLACE_WITH_AWS_ACCOUNT_ID:role/project-coffee-ecs-task-role"
 }

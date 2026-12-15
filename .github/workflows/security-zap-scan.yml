@@ -1,0 +1,192 @@
+name: OWASP ZAP Security Scan
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ProjectCoffee.Backend/**'
+      - 'coffee-web/**'
+      - 'docker/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/security-zap-scan.yml'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap-scan:
+    name: Docker Stack & OWASP ZAP Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Generate Ephemeral CI .env
+        run: |
+          MSSQL_PW="CiSqlPass!$(openssl rand -hex 12)"
+          JWT_KEY="$(openssl rand -hex 32)"
+          cat <<EOF > .env
+          MSSQL_SA_PASSWORD=${MSSQL_PW}
+          MSSQL_PORT=1433
+          DB_NAME=ProjectCoffeeDB
+          ASPNETCORE_ENVIRONMENT=Development
+          BACKEND_PORT=5194
+          JWT_SECRET_KEY=${JWT_KEY}
+          JWT_ISSUER=ProjectCoffee.Backend
+          JWT_AUDIENCE=ProjectCoffee.Frontend
+          JWT_EXPIRY_MINUTES=60
+          FRONTEND_PORT=5173
+          CORS_ALLOWED_ORIGINS=http://localhost:5173,https://localhost:5173
+          VITE_API_URL=http://localhost:5194
+          SEPAY_BANK=MBBank
+          SEPAY_ACCOUNT_NUMBER=0000000000
+          SEPAY_ACCOUNT_NAME=ROAST AND RITUAL
+          SEPAY_TEMPLATE=compact
+          SEPAY_PREFIX=COFFEE
+          EOF
+
+      - name: Start Application Stack via Docker Compose
+        run: docker compose up -d --build
+
+      - name: Wait for Backend and Frontend Health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:5194/api/products >/dev/null && curl -fsS http://localhost:5173 >/dev/null; then
+              echo "Stack is ready!"
+              exit 0
+            fi
+            sleep 3
+          done
+          docker compose logs
+          exit 1
+
+      - name: Authenticate CI Test User & Run ASVS Smoke Checks
+        id: auth-ci
+        run: |
+          set -e
+          UNAUTH_ORDERS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5194/api/orders)
+          if [ "$UNAUTH_ORDERS" != "401" ]; then
+            echo "Expected 401 for unauthenticated /api/orders, got $UNAUTH_ORDERS"
+            exit 1
+          fi
+
+          CI_PASS="ZapScanPass!$(openssl rand -hex 8)"
+          curl -fsS -X POST http://localhost:5194/api/auth/register \
+            -H "Content-Type: application/json" \
+            -d "{\"fullName\":\"ZAP CI Scanner\",\"email\":\"zap_ci@example.com\",\"password\":\"${CI_PASS}\"}" >/dev/null
+          curl -fsS -c zap-cookies.txt -X POST http://localhost:5194/api/auth/login \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"zap_ci@example.com\",\"password\":\"${CI_PASS}\"}" >/dev/null
+
+          TOKEN=$(awk '$6 == "access_token" {print $7}' zap-cookies.txt)
+          echo "::add-mask::${TOKEN}"
+          echo "access_token=${TOKEN}" >> "$GITHUB_OUTPUT"
+
+          SECRET_STATUS=$(curl -s -b zap-cookies.txt -o /dev/null -w "%{http_code}" http://localhost:5194/api/products/secret)
+          if [ "$SECRET_STATUS" != "403" ]; then
+            echo "Expected 403 for non-CoffeeLover /api/products/secret, got $SECRET_STATUS"
+            exit 1
+          fi
+          rm -f zap-cookies.txt
+          echo "ASVS auth/RBAC smoke checks passed (401 unauth, 403 non-privileged)."
+
+      - name: Prepare ZAP Output Directory
+        run: |
+          mkdir -p zap-reports
+          chmod 777 zap-reports
+
+      - name: Run OWASP ZAP API Scan (Backend OpenAPI)
+        continue-on-error: true
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/zap-reports:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py \
+            -t http://localhost:5194/swagger/v1/swagger.json \
+            -f openapi \
+            -r zap-api-report.html \
+            -J zap-api-report.json \
+            -z "-config replacer.full_list(0).description=auth -config replacer.full_list(0).enabled=true -config replacer.full_list(0).matchtype=REQ_HEADER -config replacer.full_list(0).matchstr=Cookie -config replacer.full_list(0).regex=false -config replacer.full_list(0).replacement=access_token=${{ steps.auth-ci.outputs.access_token }}"
+
+      - name: Run OWASP ZAP Baseline Scan (Frontend SPA)
+        continue-on-error: true
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/zap-reports:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+            -t http://localhost:5173 \
+            -r zap-frontend-report.html \
+            -J zap-frontend-report.json
+
+      - name: Summarize High + Medium Alerts
+        if: always()
+        run: |
+          python3 - <<'EOF'
+          import json, os, sys
+
+          files = [
+              ("Backend API", "zap-reports/zap-api-report.json"),
+              ("Frontend SPA", "zap-reports/zap-frontend-report.json"),
+          ]
+          total_high = 0
+          total_medium = 0
+          lines = ["## OWASP ZAP Scan Summary", ""]
+
+          for label, path in files:
+              if not os.path.exists(path):
+                  lines.append(f"- **{label}**: Report not found (`{path}`)")
+                  continue
+              with open(path, encoding="utf-8") as f:
+                  data = json.load(f)
+              high = 0
+              medium = 0
+              details = []
+              for site in data.get("site", []):
+                  for alert in site.get("alerts", []):
+                      rc = str(alert.get("riskcode", ""))
+                      if rc == "3":
+                          high += 1
+                          details.append(f"  - [HIGH] {alert.get('name')} (instances={alert.get('count')})")
+                      elif rc == "2":
+                          medium += 1
+                          details.append(f"  - [MEDIUM] {alert.get('name')} (instances={alert.get('count')})")
+              total_high += high
+              total_medium += medium
+              lines.append(f"### {label}: High = {high}, Medium = {medium}")
+              lines.extend(details if details else ["  - No High or Medium alerts."])
+              lines.append("")
+
+          lines.append(f"**Total High + Medium = {total_high + total_medium}** (High={total_high}, Medium={total_medium})")
+          summary = "\n".join(lines)
+          print(summary)
+
+          os.makedirs("zap-reports", exist_ok=True)
+          with open("zap-reports/zap-summary.md", "w", encoding="utf-8") as mf:
+              mf.write(summary + "\n")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sf:
+              sf.write(summary + "\n")
+
+          if total_high > 0:
+              print("Failing build because High severity alerts were found.", file=sys.stderr)
+              sys.exit(1)
+          EOF
+
+      - name: Upload OWASP ZAP Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owasp-zap-reports
+          path: zap-reports/
+          if-no-files-found: warn
+
+      - name: Tear Down Docker Stack
+        if: always()
+        run: docker compose down -v

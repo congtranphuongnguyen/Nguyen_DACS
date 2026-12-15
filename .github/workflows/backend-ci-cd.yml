@@ -7,13 +7,21 @@ on:
     paths:
       - 'ProjectCoffee.Backend/**'
       - '.github/workflows/backend-ci-cd.yml'
+      - '.github/workflows/task-definition.json'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'ProjectCoffee.Backend/**'
+      - '.github/workflows/backend-ci-cd.yml'
+      - '.github/workflows/task-definition.json'
 
 env:
-  AWS_REGION: ap-southeast-1 # Thay đổi thành region của bạn
-  ECR_REPOSITORY: project-coffee-backend
-  ECS_SERVICE: project-coffee-backend-service
-  ECS_CLUSTER: project-coffee-cluster
-  ECS_TASK_DEFINITION: .github/workflows/task-definition.json # Đường dẫn file Task Definition
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'project-coffee-backend' }}
+  ECS_SERVICE: ${{ vars.ECS_SERVICE || 'project-coffee-backend-service' }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER || 'project-coffee-cluster' }}
+  ECS_TASK_DEFINITION: .github/workflows/task-definition.json
   CONTAINER_NAME: backend-container
 
 permissions:
@@ -39,13 +47,10 @@ jobs:
       - name: Build Code
         run: dotnet build ProjectCoffee.Backend/ProjectCoffee.Backend.csproj --no-restore -c Release
 
-      # Thêm bước chạy Test nếu có dự án Unit Test
-      # - name: Run Tests
-      #   run: dotnet test ProjectCoffee.Backend.Tests/ProjectCoffee.Backend.Tests.csproj --no-build -c Release
-
   deploy-to-aws:
     name: Deploy Container to AWS ECS
     needs: build-and-test
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.ENABLE_AWS_DEPLOY == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
