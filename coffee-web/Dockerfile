@@ -11,7 +11,7 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 # Runtime stage
-FROM nginx:1.27-alpine
+FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build-env /app/dist /usr/share/nginx/html
 
