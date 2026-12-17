@@ -9,11 +9,11 @@ const Register = () => {
     email: '',
     password: '',
     confirmPassword: '',
-    terms: false,
-    role: 'user'
+    terms: false
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -24,9 +24,14 @@ const Register = () => {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (formData.password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
 
     if (formData.password !== formData.confirmPassword) {
       setError("Passwords do not match!");
@@ -38,18 +43,22 @@ const Register = () => {
       return;
     }
 
-    const result = register({ 
-      email: formData.email, 
-      password: formData.password, 
-      fullName: formData.fullName,
-      role: formData.role
-    });
+    setSubmitting(true);
+    try {
+      const result = await register({ 
+        email: formData.email, 
+        password: formData.password, 
+        fullName: formData.fullName
+      });
 
-    if (result.success) {
-      setSuccess(true);
-      setTimeout(() => navigate('/login'), 2500);
-    } else {
-      setError(result.message);
+      if (result.success) {
+        setSuccess(true);
+        setTimeout(() => navigate('/login'), 2500);
+      } else {
+        setError(result.message);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -145,6 +154,7 @@ const Register = () => {
                   value={formData.password}
                   onChange={handleChange}
                   placeholder="••••••••" 
+                  minLength={8}
                   required 
                   type="password"
                 />
@@ -158,29 +168,10 @@ const Register = () => {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   placeholder="••••••••" 
+                  minLength={8}
                   required 
                   type="password"
                 />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone-400 ml-1">Account Type</label>
-              <div className="flex gap-4">
-                <button 
-                  type="button"
-                  onClick={() => setFormData({...formData, role: 'user'})}
-                  className={`flex-1 py-3 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all ${formData.role === 'user' ? 'bg-stone-800 text-white shadow-lg' : 'bg-stone-50 text-stone-400 hover:bg-stone-100'}`}
-                >
-                  User
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => setFormData({...formData, role: 'admin'})}
-                  className={`flex-1 py-3 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all ${formData.role === 'admin' ? 'bg-stone-800 text-white shadow-lg' : 'bg-stone-50 text-stone-400 hover:bg-stone-100'}`}
-                >
-                  Admin
-                </button>
               </div>
             </div>
 
@@ -204,10 +195,11 @@ const Register = () => {
             </div>
 
             <button 
-              className="w-full bg-stone-800 text-white py-5 px-6 rounded-xl font-bold tracking-widest shadow-xl hover:bg-stone-700 active:scale-[0.98] transition-all duration-300 uppercase text-xs" 
+              className="w-full bg-stone-800 text-white py-5 px-6 rounded-xl font-bold tracking-widest shadow-xl hover:bg-stone-700 active:scale-[0.98] transition-all duration-300 uppercase text-xs disabled:opacity-60 disabled:cursor-not-allowed" 
               type="submit"
+              disabled={submitting}
             >
-              Create Account
+              {submitting ? 'Creating Account...' : 'Create Account'}
             </button>
           </form>
 

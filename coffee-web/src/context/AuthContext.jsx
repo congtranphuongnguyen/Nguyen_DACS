@@ -1,81 +1,91 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { api } from '../services';
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('currentUser');
-    return saved ? JSON.parse(saved) : null;
-  });
-  const [registeredUsers, setRegisteredUsers] = useState(() => {
-    const saved = localStorage.getItem('registeredUsers');
-    // Ensure existing users have a role
-    let users = saved ? JSON.parse(saved) : [];
-    
-    // Add default admin if not exists
-    if (!users.some(u => u.email === 'admin@ritual.com')) {
-      users.push({
-        fullName: 'Admin Ritual',
-        email: 'admin@ritual.com',
-        password: 'admin123',
-        role: 'admin'
-      });
-      localStorage.setItem('registeredUsers', JSON.stringify(users));
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const user = await api.getMe();
+      setCurrentUser(user);
+      return user;
+    } catch {
+      setCurrentUser(null);
+      return null;
+    } finally {
+      setAuthLoading(false);
     }
-    
-    return users.map(user => ({ ...user, role: user.role || 'user' }));
-  });
+  }, []);
+
+  useEffect(() => {
+    // Clean up legacy insecure localStorage auth keys if present
+    localStorage.removeItem('registeredUsers');
+    localStorage.removeItem('currentUser');
+    refreshUser();
+  }, [refreshUser]);
+
+  const login = async (credentials) => {
+    try {
+      const user = await api.login({
+        email: credentials.email,
+        password: credentials.password,
+      });
+      setCurrentUser(user);
+      return { success: true, user };
+    } catch (error) {
+      return { success: false, message: error.message || 'Đăng nhập thất bại.' };
+    }
+  };
+
+  const register = async (newUser) => {
+    try {
+      await api.register({
+        fullName: newUser.fullName,
+        email: newUser.email,
+        password: newUser.password,
+      });
+      return { success: true };
+    } catch (error) {
+      return { success: false, message: error.message || 'Đăng ký thất bại.' };
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Clear local auth state even if network request fails
+    } finally {
+      setCurrentUser(null);
+    }
+  };
+
+  const changePassword = async ({ currentPassword, newPassword, confirmNewPassword }) => {
+    try {
+      const result = await api.changePassword({ currentPassword, newPassword, confirmNewPassword });
+      return { success: true, message: result?.message || 'Đổi mật khẩu thành công.' };
+    } catch (error) {
+      return { success: false, message: error.message || 'Đổi mật khẩu thất bại.' };
+    }
+  };
 
   const isLoggedIn = !!currentUser;
-
-  useEffect(() => {
-    localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
-  }, [registeredUsers]);
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem('currentUser', JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem('currentUser');
-    }
-  }, [currentUser]);
-
-  const login = (credentials) => {
-    const user = registeredUsers.find(
-      u => u.email === credentials.email && u.password === credentials.password
-    );
-    if (user) {
-      setCurrentUser(user);
-      return { success: true };
-    }
-    return { success: false, message: "Invalid email or password!" };
-  };
-
-  const register = (newUser) => {
-    if (registeredUsers.some(u => u.email === newUser.email)) {
-      return { success: false, message: "Email already registered!" };
-    }
-    // Set default role to 'user' if not provided
-    const userWithRole = { ...newUser, role: newUser.role || 'user' };
-    setRegisteredUsers(prev => [...prev, userWithRole]);
-    return { success: true };
-  };
-
-  const logout = () => {
-    setCurrentUser(null);
-  };
-
   const isAdmin = currentUser?.role === 'admin';
 
   return (
-    <AuthContext.Provider value={{ 
-      currentUser, 
-      isLoggedIn, 
+    <AuthContext.Provider value={{
+      currentUser,
+      authLoading,
+      isLoggedIn,
       isAdmin,
-      login, 
-      register, 
+      login,
+      register,
       logout,
-      registeredUsers 
+      changePassword,
+      refreshUser,
     }}>
       {children}
     </AuthContext.Provider>

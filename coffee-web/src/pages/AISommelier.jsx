@@ -1,20 +1,36 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { products } from '../products';
+import { api } from '../services';
 import { useCart } from '../context/CartContext';
 
-const drinks = [
-  { id: 'd1', name: 'Espresso', price: '35000', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDq61VomDNjEL1VLncM2k-BKjMTSzubgDee1rRmee4uskm61GjNWyqQQM7Szr1QzljP0dfywzkw_TXFLigKAAWoFxpHzJf9x8fWmbj_SEMRkN4NGvRYE2GzXKMS5UH1h6CQ4qnK0L52Z-hR3QukV3cRmzowx2HiEsdalhuXdqYkSgUvCU239yN1L3y6Y2iGHnTm-XcKAeaB-uMRBam-dcW5EqsqIpdcD3sAII0jxMm_IU3cMGwtt9NP3mmNItLK9XGcdmWM5BG4wJg4', description: 'Pure, intense essence of our signature roast.' },
-  { id: 'd4', name: 'Latte', price: '45000', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAUPT7Zw18Cat-vGNULaVCJ69pyxVPvBw13pVd5-q33Occx5EzzHK_r7wfgYxFcJ1VrsD6E_ocptBER1MEx-GQMFPuoVxsouGcC8P3D8-c4cIOF_8iTNUMtZ22-DfFTgajC8lL7VzciC5Kuh7Shm829_NFIWTg7O-OE_Njom3dBo-NFumLfzIDCvbN3aW1zJVAKwCHrJj_MI_FFhP7vgqvXUkA-pLlq-45lEBZJg7_ZUror-gqU7aKqoAUyCRggGbJEcbYeXShB2g2N', description: 'Smooth, comforting steamed milk swirled with gold.' },
-  { id: 'd5', name: 'Nitro Cold Brew', price: '55000', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBUYyu0Ncp69b-1VPQtr3drOwIJ1T_U1xdkbd8qh53N2-Y0b4MRVgc5UZqDQZ2fL83-7UnYyQG-wfiT1U43O0zbhpNRTNWfd6KkbM2qpvRs1Co7z86hOPl-bMt1Ar8OtxzRbEEkr-Sptzi3L4oH7dnEqqCAmB0RPo4bi9tSUIMcuLqo-oZmblPKHP80Q7pyHtLj02ax7Jaa04QGJTDBnkD2MoniLQXTV1UOPbDQVO3YrqqufX5c00Dnu83dAB_-ytmxmONGOLZEWrOn', description: 'Infused with nitrogen for a creamy, stout-like texture.' },
-  { id: 'd3', name: 'Flat White', price: '48000', image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAM9ec0AAAmo7I-UHnFoUxl8_HURXpGo0haKJFSnP7vYU9qSWxjG5b5WcWw7JnwrXeq7FZ-kqKJUGdonq1jSUjuZCKF8lcFvs6OEmLjDfHlvXX14ExE1fDCfjSZUHk4iPw6BFrzaClR3Over53R-s5fAYzqFn3C4UIg6nc0AlbB-64fcYvatqjKzR5fJr1xO9bJS9YU_fYiIjk8B2YVh0GJD0_6wvvbF43Ic15j4PQ8h_-6-oX17TUtVoTnPQqaSNvfAyq4u4h_fmDi', description: 'Velvety micro-foam over a double shot.' }
-];
+const normalizeCatalogItem = (p) => ({
+  id: p.productId || p.id,
+  productId: p.productId || p.id,
+  name: p.productName || p.name || '',
+  price: p.price || 0,
+  image: p.ImageURL || p.imageURL || p.imageUrl || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=600',
+  description: p.description || '',
+  category: (p.CategoryName || p.category || '').toLowerCase(),
+});
 
 const AISommelier = () => {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState([]);
+  const [catalog, setCatalog] = useState([]);
   const { addToCart } = useCart();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    api.getProducts()
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setCatalog(data.map(normalizeCatalogItem));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const questions = [
     {
@@ -54,27 +70,31 @@ const AISommelier = () => {
   };
 
   const recommendation = useMemo(() => {
-    if (step !== 3) return null;
+    if (step !== 3 || catalog.length === 0) return null;
     const [flavor, strength, prep] = answers;
+
+    const findByName = (keyword) =>
+      catalog.find((p) => p.name.toLowerCase().includes(keyword.toLowerCase()));
 
     let suggestedDrink, suggestedBeans;
 
     if (flavor === "Đắng" && strength === "Mạnh") {
-      suggestedDrink = drinks.find(d => d.id === 'd1'); // Espresso
-      suggestedBeans = products.find(p => p.id === 'sig-the-obsidian');
+      suggestedDrink = findByName('Espresso') || catalog.find(p => p.category !== 'coffee beans' && p.category !== 'brewing gear');
+      suggestedBeans = findByName('The Obsidian') || catalog.find(p => p.category === 'coffee beans');
     } else if (flavor === "Chua" && strength === "Nhẹ") {
-      suggestedDrink = drinks.find(d => d.id === 'd5'); // Nitro Cold Brew (acidic/light profile)
-      suggestedBeans = products.find(p => p.id === 'p1'); // Ethiopia
+      suggestedDrink = findByName('Cold Brew') || catalog.find(p => p.category !== 'coffee beans' && p.category !== 'brewing gear');
+      suggestedBeans = findByName('Ethiopia Yirgacheffe') || catalog.find(p => p.category === 'coffee beans');
     } else if (prep === "Sữa") {
-      suggestedDrink = drinks.find(d => d.id === 'd4'); // Latte
-      suggestedBeans = products.find(p => p.id === 'sig-morning-mist');
+      suggestedDrink = findByName('Cà phê sữa') || findByName('Latte') || catalog.find(p => p.category !== 'coffee beans' && p.category !== 'brewing gear');
+      suggestedBeans = findByName('Morning Mist') || catalog.find(p => p.category === 'coffee beans');
     } else {
-      suggestedDrink = drinks.find(d => d.id === 'd3'); // Flat White
-      suggestedBeans = products.find(p => p.id === 'sig-golden-hour');
+      suggestedDrink = findByName('Cà phê đen') || findByName('Espresso') || catalog.find(p => p.category !== 'coffee beans' && p.category !== 'brewing gear');
+      suggestedBeans = findByName('Golden Hour') || catalog.find(p => p.category === 'coffee beans');
     }
 
+    if (!suggestedDrink || !suggestedBeans) return null;
     return { drink: suggestedDrink, beans: suggestedBeans };
-  }, [step, answers]);
+  }, [step, answers, catalog]);
 
   const handleTryNow = () => {
     if (recommendation) {

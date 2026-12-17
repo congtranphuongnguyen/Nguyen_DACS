@@ -8,65 +8,190 @@ import { useCart } from '../../context/CartContext';
 const Checkout = ({ items, onClearCart }) => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
-  const { addOrder, resetOrders } = useOrders();
-  const { cartSubtotal, cartTotal, appliedReward, isCoffeeLover, cartWithGifts, freeGift, discount } = useCart();
+  const { addOrder } = useOrders();
+  const { cartSubtotal, cartTotal, appliedReward, isCoffeeLover, cartWithGifts, discount } = useCart();
   const [paymentMethod, setPaymentMethod] = useState('card');
+  const [shippingForm, setShippingForm] = useState({
+    firstName: currentUser?.fullName?.split(' ')[0] || '',
+    lastName: currentUser?.fullName?.split(' ').slice(1).join(' ') || '',
+    address: '',
+    city: '',
+    state: '',
+    zipCode: ''
+  });
+  const [promoCode, setPromoCode] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [qrOrder, setQrOrder] = useState(null);
+  const [copiedField, setCopiedField] = useState('');
   
   const shipping = items.length > 0 ? 30000 : 0;
-  const tax = cartTotal * 0.08;
+  const tax = Math.round(cartTotal * 0.08);
   const finalTotal = cartTotal + shipping + tax;
 
-  const handleCompletePurchase = (e) => {
-    e.preventDefault();
-    
-    const wasCoffeeLover = isCoffeeLover;
-    const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
-    
-    let orderItemsString = items.map(item => {
-      let details = `(${item.quantity})`;
-      if (item.customization) {
-        const { sugar, ice, toppings } = item.customization;
-        const toppingsStr = toppings && toppings.length > 0 ? ` + ${toppings.join(', ')}` : '';
-        details = `(${item.quantity} | Đường: ${sugar}, Đá: ${ice}${toppingsStr})`;
-      }
-      return `${item.name} ${details}`;
-    }).join(', ');
-    
-    // Add free gift to order record if member
-    if (wasCoffeeLover) {
-      orderItemsString += `, Bánh quy bơ (Quà tặng) (1)`;
-    }
-    
-    const currentPoints = parseInt(localStorage.getItem('userPoints') || '750');
-    const newPoints = currentPoints + (totalUnits * 10);
-    localStorage.setItem('userPoints', newPoints.toString());
-
-    addOrder({
-      user: currentUser ? currentUser.email : 'guest@example.com',
-      items: orderItemsString,
-      itemList: items, // keep the full list for detailed view if needed
-      total: `${new Intl.NumberFormat('vi-VN').format(finalTotal)}đ`,
-    });
-
-    if (wasCoffeeLover) {
-      localStorage.setItem('isCoffeeLover', 'false');
-      localStorage.setItem('ordersCount', '0');
-      resetOrders();
-    } else {
-      const currentOrdersCount = parseInt(localStorage.getItem('ordersCount') || '0');
-      const newOrdersCount = currentOrdersCount + totalUnits;
-      localStorage.setItem('ordersCount', newOrdersCount.toString());
-
-      if (newOrdersCount >= 5) {
-        localStorage.setItem('isCoffeeLover', 'true');
-        localStorage.setItem('showConfetti', 'true');
-      }
-    }
-
-    alert(`Thank you for your purchase! You earned ${totalUnits * 10} points. Your ritual is being prepared.`);
-    onClearCart(wasCoffeeLover);
-    navigate('/my-orders'); // Redirect to my orders to track ritual
+  const handleShippingChange = (e) => {
+    const { name, value } = e.target;
+    setShippingForm(prev => ({ ...prev, [name]: value }));
   };
+
+  const handleCompletePurchase = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    const invalidItem = items.find(item => !Number.isInteger(Number(item.productId || item.id)) || Number(item.productId || item.id) <= 0);
+    if (invalidItem) {
+      setError(`Sản phẩm "${invalidItem.name}" chưa đồng bộ mã sản phẩm trên hệ thống. Vui lòng xóa và chọn lại từ cửa hàng.`);
+      return;
+    }
+
+    const payload = {
+      items: items.map(item => ({
+        productId: Number(item.productId || item.id),
+        quantity: item.quantity,
+        size: item.customization?.size || null,
+        sugar: item.customization?.sugar || null,
+        ice: item.customization?.ice || null,
+        toppings: Array.isArray(item.customization?.toppings) ? item.customization.toppings : []
+      })),
+      shipping: {
+        firstName: shippingForm.firstName.trim(),
+        lastName: shippingForm.lastName.trim(),
+        address: shippingForm.address.trim(),
+        city: shippingForm.city.trim(),
+        state: shippingForm.state.trim(),
+        zipCode: shippingForm.zipCode.trim()
+      },
+      paymentMethod,
+      useCoffeeLoverPerk: isCoffeeLover,
+      promoCode: !isCoffeeLover && promoCode.trim() ? promoCode.trim() : null
+    };
+
+    setSubmitting(true);
+    try {
+      const createdOrder = await addOrder(payload);
+      onClearCart();
+      if (paymentMethod === 'qr_sepay' && createdOrder?.qrPayment) {
+        setQrOrder(createdOrder);
+      } else {
+        alert(`Đặt hàng thành công (#${createdOrder.orderNumber || createdOrder.id})! Tổng thanh toán do hệ thống xác nhận: ${new Intl.NumberFormat('vi-VN').format(createdOrder.total)}đ.`);
+        navigate('/my-orders');
+      }
+    } catch (err) {
+      setError(err.message || 'Không thể hoàn tất đơn hàng. Vui lòng kiểm tra lại thông tin.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopy = async (field, value) => {
+    try {
+      await navigator.clipboard.writeText(String(value));
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(''), 2000);
+    } catch {
+      // Fallback ignored if clipboard permission denied
+    }
+  };
+
+  if (qrOrder?.qrPayment) {
+    const { qrPayment } = qrOrder;
+    return (
+      <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 md:p-6 bg-stone-950/70 backdrop-blur-md animate-in fade-in duration-300">
+        <div className="bg-white w-full max-w-2xl rounded-[2rem] shadow-2xl overflow-hidden border border-stone-200 max-h-[92vh] overflow-y-auto">
+          <div className="p-6 md:p-8 bg-stone-900 text-white flex items-center justify-between">
+            <div>
+              <p className="text-[10px] uppercase tracking-[0.25em] text-amber-300 font-bold mb-1">SePay QR Bank Transfer</p>
+              <h2 className="font-headline text-2xl font-bold">Quét mã QR thanh toán đơn #{qrOrder.orderNumber || qrOrder.id}</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/my-orders')}
+              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              title="Đóng"
+            >
+              <span className="material-symbols-outlined text-lg">close</span>
+            </button>
+          </div>
+
+          <div className="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200 flex flex-col items-center justify-center">
+              <img
+                src={qrPayment.qrImageUrl}
+                alt={`VietQR ${qrPayment.transferContent}`}
+                className="w-full max-w-[260px] rounded-xl shadow-sm bg-white"
+              />
+              <p className="text-[11px] text-stone-500 mt-3 text-center">
+                Mở app ngân hàng bất kỳ và quét mã QR. Số tiền &amp; nội dung sẽ tự động điền sẵn.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200">
+                <p className="text-[10px] uppercase tracking-widest text-stone-400 font-bold">Ngân hàng / Chủ tài khoản</p>
+                <p className="text-sm font-bold text-stone-800 mt-1">{qrPayment.bank || qrPayment.bankCode} • {qrPayment.accountName}</p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-widest text-stone-400 font-bold">Số tài khoản Admin</p>
+                  <p className="text-base font-bold text-stone-900 font-mono mt-0.5">{qrPayment.accountNumber}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('account', qrPayment.accountNumber)}
+                  className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-stone-700"
+                >
+                  {copiedField === 'account' ? 'Đã chép' : 'Copy'}
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-widest text-stone-400 font-bold">Số tiền thanh toán</p>
+                  <p className="text-lg font-bold text-emerald-700 mt-0.5">
+                    {new Intl.NumberFormat('vi-VN').format(qrPayment.amount)}đ
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('amount', qrPayment.amount)}
+                  className="px-3 py-1.5 rounded-lg bg-stone-900 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-stone-700"
+                >
+                  {copiedField === 'amount' ? 'Đã chép' : 'Copy'}
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-widest text-amber-700 font-bold">Nội dung chuyển khoản</p>
+                  <p className="text-base font-bold text-amber-900 font-mono mt-0.5">{qrPayment.transferContent}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('content', qrPayment.transferContent)}
+                  className="px-3 py-1.5 rounded-lg bg-amber-700 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-amber-800"
+                >
+                  {copiedField === 'content' ? 'Đã chép' : 'Copy'}
+                </button>
+              </div>
+
+              <p className="text-xs text-stone-500 leading-relaxed">
+                Đơn hàng đang ở trạng thái <strong className="text-stone-800">pending</strong>. Admin sẽ kiểm tra giao dịch và xác nhận pha chế ngay sau khi nhận được tiền.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => navigate('/my-orders')}
+                className="w-full py-4 bg-stone-900 text-white rounded-xl font-bold uppercase tracking-widest text-xs hover:bg-stone-800 transition-all shadow-lg"
+              >
+                Tôi đã chuyển khoản • Xem My Orders
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -94,6 +219,13 @@ const Checkout = ({ items, onClearCart }) => {
       <form onSubmit={handleCompletePurchase} className="grid grid-cols-1 lg:grid-cols-12 gap-16">
         {/* Left Column: Shipping & Payment */}
         <div className="lg:col-span-7 space-y-12">
+          {error && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium flex items-center gap-3">
+              <span className="material-symbols-outlined text-lg">error</span>
+              <span>{error}</span>
+            </div>
+          )}
+
           {/* Section: Shipping Information */}
           <section>
             <div className="flex items-center gap-3 mb-8">
@@ -103,28 +235,28 @@ const Checkout = ({ items, onClearCart }) => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <label className="block text-[10px] uppercase tracking-widest text-stone-400 font-bold">First Name</label>
-                <input required className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="Elias" type="text"/>
+                <input required name="firstName" value={shippingForm.firstName} onChange={handleShippingChange} className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="Elias" type="text"/>
               </div>
               <div className="space-y-2">
                 <label className="block text-[10px] uppercase tracking-widest text-stone-400 font-bold">Last Name</label>
-                <input required className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="Thorne" type="text"/>
+                <input required name="lastName" value={shippingForm.lastName} onChange={handleShippingChange} className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="Thorne" type="text"/>
               </div>
               <div className="md:col-span-2 space-y-2">
                 <label className="block text-[10px] uppercase tracking-widest text-stone-400 font-bold">Address</label>
-                <input required className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="1242 Artisan Way, Suite 4" type="text"/>
+                <input required name="address" value={shippingForm.address} onChange={handleShippingChange} className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="1242 Artisan Way, Suite 4" type="text"/>
               </div>
               <div className="space-y-2">
                 <label className="block text-[10px] uppercase tracking-widest text-stone-400 font-bold">City</label>
-                <input required className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="Portland" type="text"/>
+                <input required name="city" value={shippingForm.city} onChange={handleShippingChange} className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="Portland" type="text"/>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="block text-[10px] uppercase tracking-widest text-stone-400 font-bold">State</label>
-                  <input required className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="OR" type="text"/>
+                  <input required name="state" value={shippingForm.state} onChange={handleShippingChange} className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="OR" type="text"/>
                 </div>
                 <div className="space-y-2">
                   <label className="block text-[10px] uppercase tracking-widest text-stone-400 font-bold">ZIP Code</label>
-                  <input required className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="97201" type="text"/>
+                  <input required name="zipCode" value={shippingForm.zipCode} onChange={handleShippingChange} className="w-full bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all" placeholder="97201" type="text"/>
                 </div>
               </div>
             </div>
@@ -180,11 +312,27 @@ const Checkout = ({ items, onClearCart }) => {
                   <div className={`w-5 h-5 rounded-full border-4 ${paymentMethod === 'wallet' ? 'border-stone-800 bg-white' : 'border-stone-200 bg-stone-100'}`}></div>
                 </div>
               </div>
+
+              <div 
+                className={`p-6 rounded-xl border-2 transition-all cursor-pointer ${paymentMethod === 'qr_sepay' ? 'border-stone-800 bg-stone-50' : 'border-transparent bg-white'}`}
+                onClick={() => setPaymentMethod('qr_sepay')}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="material-symbols-outlined text-stone-800">qr_code_2</span>
+                    <div>
+                      <span className="font-bold text-stone-800 block">Chuyển khoản mã QR (SePay)</span>
+                      <span className="text-xs text-stone-500">Quét mã QR chuyển khoản về tài khoản ngân hàng Admin</span>
+                    </div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-4 ${paymentMethod === 'qr_sepay' ? 'border-stone-800 bg-white' : 'border-stone-200 bg-stone-100'}`}></div>
+                </div>
+              </div>
             </div>
           </section>
 
-          <button type="submit" className="w-full md:w-auto px-16 py-5 bg-stone-800 text-white font-bold rounded-lg shadow-xl hover:bg-stone-700 transition-all uppercase tracking-widest text-xs">
-            Complete Purchase
+          <button type="submit" disabled={submitting} className="w-full md:w-auto px-16 py-5 bg-stone-800 text-white font-bold rounded-lg shadow-xl hover:bg-stone-700 transition-all uppercase tracking-widest text-xs disabled:opacity-50">
+            {submitting ? 'Processing Order...' : 'Complete Purchase'}
           </button>
         </div>
 
@@ -261,8 +409,13 @@ const Checkout = ({ items, onClearCart }) => {
 
             <div className="mt-10">
               <div className="flex gap-2">
-                <input className="flex-grow bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all text-xs" placeholder="PROMO CODE" type="text"/>
-                <button type="button" className="px-6 py-3 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold rounded-lg text-[10px] uppercase tracking-widest transition-colors">Apply</button>
+                <input
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value)}
+                  className="flex-grow bg-white border border-stone-200 rounded-lg px-4 py-3 focus:ring-1 focus:ring-stone-800 outline-none transition-all text-xs"
+                  placeholder="PROMO CODE (e.g. RITUAL10)"
+                  type="text"
+                />
               </div>
             </div>
 

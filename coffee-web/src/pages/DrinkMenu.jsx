@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navigation/Navbar';
 import { useCart } from '../context/CartContext';
 import { useUI } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
 import { api } from '../services';
 import heroImage from '../assets/hero.png';
 import grinderImage from '../assets/precision_hand_grinder.png';
@@ -18,6 +19,7 @@ const dailyQuests = [
 
 const DrinkMenu = () => {
   const { cart, toggleCart, cartCount, addToCart, isCoffeeLover } = useCart();
+  const { isLoggedIn, isAdmin, currentUser, refreshUser } = useAuth();
   const { openModal, isDarkMode, toggleDarkMode, showToast } = useUI();
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -28,46 +30,24 @@ const DrinkMenu = () => {
   const [selectedDrink, setSelectedDrink] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [aiMood, setAiMood] = useState(null); // 'Bitter', 'Sweet', 'Alert'
-  const [userPoints, setUserPoints] = useState(() => {
-    const saved = localStorage.getItem('userPoints');
-    return saved ? parseInt(saved) : 750;
-  });
 
   const [currentQuest, setCurrentQuest] = useState(null);
   const [isQuestCompleted, setIsQuestCompleted] = useState(false);
-  const [isSecretMenuUnlocked, setIsSecretMenuUnlocked] = useState(false);
 
-  const [totalOrders, setTotalOrders] = useState(() => {
-    const countStr = localStorage.getItem('ordersCount');
-    if (countStr !== null) return parseInt(countStr);
-    const savedOrders = localStorage.getItem('ritual_orders');
-    if (savedOrders) {
-      try {
-        return JSON.parse(savedOrders).length;
-      } catch (e) {}
-    }
-    return 0;
-  });
+  const userPoints = currentUser?.points ?? 0;
+  const totalOrders = currentUser?.totalOrders ?? 0;
+  const canAccessSecretMenu = isCoffeeLover || totalOrders >= 5;
 
   useEffect(() => {
-    if (totalOrders >= 5 || cartCount >= 5) {
-      if (!isSecretMenuUnlocked) {
-        setIsSecretMenuUnlocked(true);
-        showToast('Bạn đã mở khóa Secret Menu!');
-      }
-    } else {
-      setIsSecretMenuUnlocked(false);
+    if (isLoggedIn) {
+      refreshUser();
     }
-  }, [totalOrders, cartCount, isSecretMenuUnlocked, showToast]);
+  }, [isLoggedIn, refreshUser]);
 
   useEffect(() => {
     const randomIndex = Math.floor(Math.random() * dailyQuests.length);
     setCurrentQuest(dailyQuests[randomIndex]);
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('userPoints', userPoints);
-  }, [userPoints]);
 
   // Mapping product names to high-quality images for when SQL ImageURL is empty
   const imageMap = {
@@ -118,7 +98,7 @@ const DrinkMenu = () => {
       const isHidden = drink.isHidden === true || drink.isSecret === true || drinkCategory.toLowerCase() === 'secret menu';
 
       // 1. Loyalty Check: Hidden items only for Coffee Lovers
-      if (isHidden && !isCoffeeLover) return false;
+      if (isHidden && !canAccessSecretMenu) return false;
 
       // 2. Search Filter
       const matchesSearch = name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -129,11 +109,13 @@ const DrinkMenu = () => {
 
       return true;
     });
-  }, [drinks, searchQuery, isCoffeeLover, activeCategory]);
+  }, [drinks, searchQuery, canAccessSecretMenu, activeCategory]);
 
   const handleAddClick = (drink) => {
-    // Gamification: Award 10 points for every "Add to Order" action
-    setUserPoints(prev => prev + 10);
+    if (drink.isSoldOut) {
+      showToast('Món này hiện đã hết hàng!');
+      return;
+    }
 
     const drinkCategory = drink.categoryName || drink.CategoryName || '';
     if (drinkCategory === 'Trà & Trà Sữa') {
@@ -202,21 +184,17 @@ const DrinkMenu = () => {
       };
       addToCart(productToAdd);
     } else {
-      // Fallback in case the product is not in the db or drinks list
-      const mockProduct = {
-        id: `quest-${currentQuest.id}`,
-        name: currentQuest.targetProduct,
-        price: 55000,
-        imageUrl: heroImage,
-        imageURL: heroImage,
-        categoryName: 'Cold Alchemy',
-        CategoryName: 'Cold Alchemy',
-        description: 'Sản phẩm từ Nhiệm vụ hôm nay.'
-      };
-      addToCart(mockProduct);
+      const fallbackDrink = drinks.find(d => !d.isSecret && !d.IsSecret && !d.isHidden && !d.IsHidden);
+      if (fallbackDrink) {
+        addToCart({
+          ...fallbackDrink,
+          id: fallbackDrink.productId || fallbackDrink.id,
+          imageURL: fallbackDrink.imageURL || fallbackDrink.ImageURL || heroImage,
+          name: fallbackDrink.productName || fallbackDrink.name,
+        });
+      }
     }
 
-    setUserPoints(prev => prev + currentQuest.xp);
     setIsQuestCompleted(true);
     showToast("Đã nhận nhiệm vụ & Thêm vào giỏ hàng!");
   };
@@ -301,7 +279,7 @@ const DrinkMenu = () => {
             {/* Categories Section */}
             <section className="font-body">
               <div className="flex overflow-x-auto gap-3 pb-2 no-scrollbar justify-center lg:justify-start">
-                {['All', 'Hot Classics', 'Cold Alchemy', 'Trà & Trà Sữa', 'Bakery & Pastries', ...(isCoffeeLover ? ['Secret Menu'] : [])].map((cat) => (
+                {['All', 'Hot Classics', 'Cold Alchemy', 'Trà & Trà Sữa', 'Bakery & Pastries', ...(canAccessSecretMenu ? ['Secret Menu'] : [])].map((cat) => (
                   <button
                     key={cat}
                     onClick={() => setActiveCategory(cat)}
@@ -318,14 +296,14 @@ const DrinkMenu = () => {
 
             {/* Dynamic Menu Display */}
             <section className="space-y-16">
-              {drinks.length === 0 && (
+              {!loading && drinks.length === 0 && activeCategory !== 'Secret Menu' && (
                 <div className="text-center py-20 border-2 border-dashed border-stone-100 rounded-[3rem]">
                   <p className="text-stone-300 italic">Kho lưu trữ đang trống. Hãy thêm sản phẩm từ SQL.</p>
                 </div>
               )}
 
               {['Hot Classics', 'Cold Alchemy', 'Trà & Trà Sữa', 'Bakery & Pastries', 'Secret Menu'].map((category) => {
-                if (category === 'Secret Menu' && !isCoffeeLover) return null;
+                if (category === 'Secret Menu' && !canAccessSecretMenu) return null;
                 const categoryDrinks = filteredDrinks.filter(d => (d.categoryName || d.CategoryName)?.toLowerCase() === category.toLowerCase());
                 if (categoryDrinks.length === 0) return null;
 
@@ -336,7 +314,7 @@ const DrinkMenu = () => {
                         <h2 className="text-2xl font-headline font-bold text-[#4E342E]">{category}</h2>
                         <div className="h-[1px] flex-grow bg-outline-variant/30"></div>
                       </div>
-                      {category === 'Secret Menu' && isCoffeeLover && (
+                      {category === 'Secret Menu' && canAccessSecretMenu && (
                         <div className="bg-amber-50 border border-amber-200 p-4 rounded-[1.5rem] flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-1000 shadow-sm">
                           <div className="w-10 h-10 bg-amber-500 rounded-full flex items-center justify-center shrink-0">
                             <span className="material-symbols-outlined text-white text-xl">workspace_premium</span>
@@ -390,7 +368,7 @@ const DrinkMenu = () => {
                         );
 
 
-                        const isLocked = isSecretItem && !isCoffeeLover;
+                        const isLocked = isSecretItem && !canAccessSecretMenu;
                         const isSoldOut = drink.isSoldOut || drink.IsSoldOut;
 
                         if (isLocked) {
@@ -490,7 +468,7 @@ const DrinkMenu = () => {
               })}
             </section>
 
-            {isSecretMenuUnlocked && (
+            {canAccessSecretMenu && (
               <SecretMenu onAddClick={handleAddClick} />
             )}
           </div>

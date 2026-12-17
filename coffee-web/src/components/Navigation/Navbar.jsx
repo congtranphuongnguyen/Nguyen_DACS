@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { products } from '../../products';
+import { api } from '../../services';
 import { useAuth } from '../../context/AuthContext';
 
 const Navbar = ({ cartCount, onCartToggle, searchQuery, onSearchChange }) => {
@@ -8,17 +8,36 @@ const Navbar = ({ cartCount, onCartToggle, searchQuery, onSearchChange }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [catalog, setCatalog] = useState([]);
   const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    api.getProducts()
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        setCatalog(data.map((p) => ({
+          id: p.productId || p.id,
+          name: p.productName || p.name || '',
+          roast: p.roast || '',
+          region: p.region || '',
+          price: p.price || 0,
+          image: p.ImageURL || p.imageURL || p.imageUrl || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800',
+        })));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const isActive = (path) => location.pathname === path;
 
   // Filter suggestions based on searchQuery
   const suggestions = searchQuery.trim() !== ''
-    ? products.filter(p =>
+    ? catalog.filter(p =>
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.roast.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.region.toLowerCase().includes(searchQuery.toLowerCase())
-    ).slice(0, 5) // Limit to 5 suggestions
+    ).slice(0, 5)
     : [];
 
   const handleKeyDown = (e) => {

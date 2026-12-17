@@ -4,13 +4,21 @@ import { useOrders } from '../../context/OrderContext';
 import { Link } from 'react-router-dom';
 
 const Profile = () => {
-  const { currentUser, logout } = useAuth();
+  const { currentUser, logout, changePassword } = useAuth();
   const { orders } = useOrders();
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState({
     fullName: currentUser?.fullName || '',
     email: currentUser?.email || ''
   });
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmNewPassword: ''
+  });
+  const [passwordStatus, setPasswordStatus] = useState(null);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const [addresses, setAddresses] = useState([
     {
@@ -54,13 +62,47 @@ const Profile = () => {
   };
 
   const handleSecuritySettings = () => {
-    alert('Security settings are currently unavailable in this demo.');
+    setPasswordStatus(null);
+    setShowPasswordForm((prev) => !prev);
+  };
+
+  const handlePasswordChangeSubmit = async (e) => {
+    e.preventDefault();
+    setPasswordStatus(null);
+
+    if (passwordForm.newPassword.length < 8) {
+      setPasswordStatus({ type: 'error', message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
+      return;
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmNewPassword) {
+      setPasswordStatus({ type: 'error', message: 'Xác nhận mật khẩu mới không khớp.' });
+      return;
+    }
+
+    if (passwordForm.newPassword === passwordForm.currentPassword) {
+      setPasswordStatus({ type: 'error', message: 'Mật khẩu mới không được trùng với mật khẩu hiện tại.' });
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const result = await changePassword(passwordForm);
+      if (result.success) {
+        setPasswordStatus({ type: 'success', message: result.message });
+        setPasswordForm({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+      } else {
+        setPasswordStatus({ type: 'error', message: result.message });
+      }
+    } finally {
+      setChangingPassword(false);
+    }
   };
 
   // Points tracking
-  const currentPoints = 840;
+  const currentPoints = currentUser?.points ?? 0;
   const targetPoints = 1000;
-  const progressPercentage = (currentPoints / targetPoints) * 100;
+  const progressPercentage = Math.min(100, (currentPoints / targetPoints) * 100);
 
   return (
     <div className="animate-in fade-in duration-700">
@@ -280,25 +322,107 @@ const Profile = () => {
           </section>
 
           {/* Profile Management CTA */}
-          <div className="pt-16 border-t border-stone-100 flex flex-col md:flex-row gap-8 md:items-center justify-between">
-            <div>
-              <h4 className="text-2xl font-headline font-bold text-stone-800">Privacy & Security</h4>
-              <p className="text-sm text-stone-500 font-light mt-2">Update your ritual credentials or manage linked accounts.</p>
+          <div className="pt-16 border-t border-stone-100 space-y-8">
+            <div className="flex flex-col md:flex-row gap-8 md:items-center justify-between">
+              <div>
+                <h4 className="text-2xl font-headline font-bold text-stone-800">Privacy & Security</h4>
+                <p className="text-sm text-stone-500 font-light mt-2">Update your account password or manage active session.</p>
+              </div>
+              <div className="flex gap-4">
+                <button 
+                  type="button"
+                  onClick={handleSecuritySettings}
+                  className="px-8 py-4 bg-stone-900 text-white font-bold text-[10px] uppercase tracking-widest rounded-xl hover:bg-stone-800 transition-all shadow-sm"
+                >
+                  {showPasswordForm ? 'Close Password Form' : 'Change Password'}
+                </button>
+                <button 
+                  type="button"
+                  onClick={logout}
+                  className="px-8 py-4 bg-stone-100 text-stone-800 font-bold text-[10px] uppercase tracking-widest rounded-xl hover:bg-red-50 hover:text-red-600 transition-all shadow-sm border border-transparent hover:border-red-100"
+                >
+                  Log Out
+                </button>
+              </div>
             </div>
-            <div className="flex gap-4">
-              <button 
-                onClick={handleSecuritySettings}
-                className="px-8 py-4 bg-stone-100 text-stone-800 font-bold text-[10px] uppercase tracking-widest rounded-xl hover:bg-stone-200 transition-all shadow-sm"
-              >
-                Security Settings
-              </button>
-              <button 
-                onClick={logout}
-                className="px-8 py-4 bg-stone-100 text-stone-800 font-bold text-[10px] uppercase tracking-widest rounded-xl hover:bg-red-50 hover:text-red-600 transition-all shadow-sm border border-transparent hover:border-red-100"
-              >
-                Log Out
-              </button>
-            </div>
+
+            {showPasswordForm && (
+              <form onSubmit={handlePasswordChangeSubmit} className="p-8 bg-stone-50 rounded-2xl border border-stone-200 space-y-6 animate-in fade-in duration-300">
+                <h5 className="text-lg font-headline font-bold text-stone-800">Đổi mật khẩu an toàn</h5>
+
+                {passwordStatus && (
+                  <div className={`p-4 rounded-xl border text-sm font-medium flex items-center gap-3 ${
+                    passwordStatus.type === 'error'
+                      ? 'bg-red-50 border-red-200 text-red-700'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  }`}>
+                    <span className="material-symbols-outlined text-lg">
+                      {passwordStatus.type === 'error' ? 'error' : 'check_circle'}
+                    </span>
+                    <span>{passwordStatus.message}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <label htmlFor="currentPassword" className="text-[10px] uppercase tracking-widest text-stone-500 font-bold block">
+                      Mật khẩu hiện tại
+                    </label>
+                    <input
+                      id="currentPassword"
+                      type="password"
+                      required
+                      value={passwordForm.currentPassword}
+                      onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
+                      className="w-full bg-white border border-stone-200 rounded-lg py-3 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-stone-800"
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="newPassword" className="text-[10px] uppercase tracking-widest text-stone-500 font-bold block">
+                      Mật khẩu mới (8+ ký tự)
+                    </label>
+                    <input
+                      id="newPassword"
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      value={passwordForm.newPassword}
+                      onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
+                      className="w-full bg-white border border-stone-200 rounded-lg py-3 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-stone-800"
+                      placeholder="••••••••"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="confirmNewPassword" className="text-[10px] uppercase tracking-widest text-stone-500 font-bold block">
+                      Xác nhận mật khẩu mới
+                    </label>
+                    <input
+                      id="confirmNewPassword"
+                      type="password"
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      value={passwordForm.confirmNewPassword}
+                      onChange={(e) => setPasswordForm((prev) => ({ ...prev, confirmNewPassword: e.target.value }))}
+                      className="w-full bg-white border border-stone-200 rounded-lg py-3 px-4 text-sm focus:outline-none focus:ring-2 focus:ring-stone-800"
+                      placeholder="••••••••"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    className="px-8 py-3.5 bg-stone-900 text-white font-bold text-[10px] uppercase tracking-widest rounded-xl hover:bg-stone-800 transition-all disabled:opacity-50"
+                  >
+                    {changingPassword ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </div>

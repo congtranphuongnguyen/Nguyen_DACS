@@ -1,12 +1,14 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { products } from '../../products';
+import { api } from '../../services';
 import { useCart } from '../../context/CartContext';
 
 const ProductDetail = () => {
   const { productId } = useParams();
   const { addToCart } = useCart();
   const [quantity, setQuantity] = useState(1);
+  const [product, setProduct] = useState(null);
+  const [loading, setLoading] = useState(true);
   
   // Customization state
   const [sugar, setSugar] = useState('100%');
@@ -18,7 +20,35 @@ const ProductDetail = () => {
     { id: 'tran-chau', name: 'Trân châu', price: 10000 },
   ];
 
-  const product = products.find(p => p.id === productId);
+  useEffect(() => {
+    let active = true;
+    const loadProduct = async () => {
+      setLoading(true);
+      try {
+        const data = await api.getProductById(productId);
+        if (active && data) {
+          setProduct({
+            id: data.productId || data.id,
+            productId: data.productId || data.id,
+            name: data.productName || data.name,
+            price: data.price,
+            description: data.description || '',
+            image: data.ImageURL || data.imageURL || data.imageUrl || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800',
+            region: data.region || data.CategoryName || data.category || 'Roastery',
+            roast: data.roast || 'Medium Roast',
+            label: data.label || data.CategoryName || '',
+            isSoldOut: !!data.isSoldOut,
+          });
+        }
+      } catch {
+        if (active) setProduct(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadProduct();
+    return () => { active = false; };
+  }, [productId]);
 
   const totalPrice = useMemo(() => {
     if (!product) return 0;
@@ -30,11 +60,19 @@ const ProductDetail = () => {
     return basePrice + toppingsTotal;
   }, [product, toppings]);
 
+  if (loading) {
+    return (
+      <div className="py-32 text-center bg-surface text-stone-500">
+        Đang tải chi tiết sản phẩm...
+      </div>
+    );
+  }
+
   if (!product) {
     return (
       <div className="py-32 text-center bg-surface">
         <h2 className="text-3xl font-headline text-[#3E2723] mb-6">Product not found</h2>
-        <Link to="/" className="text-[#3E2723] underline underline-offset-4 font-bold">Back to Shop</Link>
+        <Link to="/shop" className="text-[#3E2723] underline underline-offset-4 font-bold">Back to Shop</Link>
       </div>
     );
   }

@@ -3,7 +3,6 @@ import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
 import { useCart } from '../context/CartContext';
 import { Link, useNavigate } from 'react-router-dom';
-import { products as currentProducts } from '../products';
 import { api } from '../services';
 
 const OrderHistory = () => {
@@ -16,8 +15,9 @@ const OrderHistory = () => {
   const [flavorNote, setFlavorNote] = useState({ rating: 5, comment: '' });
 
   // Filter orders for the current user and not deleted
-  const userOrders = orders.filter(order => 
-    order.user === currentUser?.email && !order.isDeletedByUser
+  const normalizedUserEmail = (currentUser?.email || '').trim().toLowerCase();
+  const userOrders = orders.filter(order =>
+    (order.user || '').trim().toLowerCase() === normalizedUserEmail && !order.isDeletedByUser
   );
 
   const handleDelete = (orderId) => {
@@ -35,7 +35,7 @@ const OrderHistory = () => {
     // NEW: Query SQL for previous flavor notes to provide a personalized reminder
     try {
       const firstProduct = order.itemList[0];
-      const previousEntry = await api.getPreviousNote(firstProduct.id, currentUser.email);
+      const previousEntry = await api.getPreviousNote(firstProduct.id);
       
       if (previousEntry) {
         const proceed = window.confirm(
@@ -47,9 +47,17 @@ const OrderHistory = () => {
       console.error("Failed to fetch historical notes:", error);
     }
 
+    let latestCatalog = [];
+    try {
+      const data = await api.getProducts();
+      if (Array.isArray(data)) latestCatalog = data;
+    } catch {
+      latestCatalog = [];
+    }
+
     order.itemList.forEach(item => {
-      // Find current product to get latest base price
-      const currentProduct = currentProducts.find(p => p.id === item.id);
+      const itemId = item.productId || item.id;
+      const currentProduct = latestCatalog.find(p => (p.productId || p.id) === itemId);
       let currentPrice = currentProduct ? parseFloat(currentProduct.price) : parseFloat(item.price);
 
       // Recalculate price if there's customization (especially toppings)

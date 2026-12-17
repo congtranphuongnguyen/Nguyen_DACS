@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../services';
+import { useAuth } from './AuthContext';
+import { parseBackendDate } from '../utils/dateUtils';
 
 const OrderContext = createContext();
 
@@ -11,109 +13,133 @@ export const useOrders = () => {
   return context;
 };
 
-export const OrderProvider = ({ children }) => {
-  const [orders, setOrders] = useState(() => {
-    const saved = localStorage.getItem('ritual_orders');
-    return saved ? JSON.parse(saved) : [];
-  });
+const normalizeOrder = (order) => {
+  const parsedDate = parseBackendDate(order.createdAt || order.orderDate) || new Date();
+  return {
+    ...order,
+    id: (order.id ?? order.orderId ?? order.orderNumber ?? '').toString(),
+    user: order.userEmail || order.user || '',
+    status: (order.status || 'pending').toLowerCase(),
+    createdAt: parsedDate.toISOString(),
+    date: parsedDate.toLocaleDateString('vi-VN'),
+  };
+};
 
+export const OrderProvider = ({ children }) => {
+  const { isLoggedIn, currentUser, refreshUser } = useAuth();
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState('');
   const [notification, setNotification] = useState(null);
 
-  useEffect(() => {
-    localStorage.setItem('ritual_orders', JSON.stringify(orders));
-  }, [orders]);
-
-  const addOrder = async (orderData) => {
-    const toppings = orderData.itemList?.reduce((acc, item) => {
-      if (item.customization?.toppings) acc.push(...item.customization.toppings);
-      return acc;
-    }, []) || [];
-
-    const newOrder = {
-      orderNumber: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-      userEmail: orderData.user,
-      items: orderData.items,
-      customDetails: JSON.stringify(toppings),
-      total: typeof orderData.total === 'string' 
-        ? parseFloat(orderData.total.replace(/[^0-9.-]+/g, "")) 
-        : orderData.total,
-      status: 'pending',
-      createdAt: new Date().toISOString()
-    };
-
-    let resultOrder;
-    try {
-      const savedOrder = await api.createOrder(newOrder);
-      // Sync local state with saved database ID
-      const orderForState = {
-        ...orderData,
-        id: savedOrder.id.toString(),
-        status: 'pending',
-        createdAt: savedOrder.createdAt,
-        date: new Date(savedOrder.createdAt).toLocaleDateString()
-      };
-      setOrders(prev => [orderForState, ...prev]);
-      resultOrder = orderForState;
-    } catch (error) {
-      console.error("Failed to save order to database:", error);
-      // Fallback to local state if API fails (for resilience)
-      const localOrder = { ...orderData, id: newOrder.orderNumber, status: 'pending', createdAt: newOrder.createdAt };
-      setOrders(prev => [localOrder, ...prev]);
-      resultOrder = localOrder;
+  const refreshOrders = useCallback(async () => {
+    if (!isLoggedIn) {
+      setOrders([]);
+      setOrdersError('');
+      return [];
     }
-    return resultOrder;
+
+    setOrdersLoading(true);
+    setOrdersError('');
+    try {
+      const data = await api.getOrders();
+      const normalized = Array.isArray(data) ? data.map(normalizeOrder) : [];
+      setOrders(normalized);
+      return normalized;
+    } catch (error) {
+      setOrdersError(error.message || 'Không thể tải danh sách đơn hàng.');
+      return [];
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    localStorage.removeItem('ritual_orders');
+    if (isLoggedIn && currentUser?.id) {
+      refreshOrders();
+    } else {
+      setOrders([]);
+      setOrdersError('');
+    }
+  }, [isLoggedIn, currentUser?.id, refreshOrders]);
+
+  const addOrder = async (orderPayload) => {
+    const savedOrder = await api.createOrder(orderPayload);
+    const normalized = normalizeOrder(savedOrder);
+    setOrders((prev) => [normalized, ...prev]);
+
+    await refreshUser();
+
+    return normalized;
   };
 
-  const updateStatus = (orderId, newStatus) => {
-    setOrders(prev => prev.map(order => 
-      order.id === orderId ? { ...order, status: newStatus } : order
-    ));
+  const updateStatus = async (orderId, newStatus) => {
+    const updatedOrder = await api.updateOrderStatus(orderId, newStatus);
+    const normalized = normalizeOrder(updatedOrder);
 
-    // Handle real-time notification simulation for User
-    if (newStatus === 'ready') {
-      const order = orders.find(o => o.id === orderId);
-      if (order) {
-        const userName = order.user.split('@')[0];
-        setNotification({
-          title: "Order Ready!",
-          message: `${userName} ơi, cafe của bạn đã pha xong rồi, mời bạn tới quầy nhận nhé!`,
-          type: 'ai'
-        });
-      }
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId.toString()
+          ? { ...order, ...normalized, itemList: order.itemList }
+          : order
+      )
+    );
+
+    if (normalized.status === 'ready' && normalized.user) {
+      const userName = normalized.user.split('@')[0];
+      setNotification({
+        title: 'Order Ready!',
+        message: `${userName} ơi, cafe của bạn đã pha xong rồi, mời bạn tới quầy nhận nhé!`,
+        type: 'ai',
+      });
     }
+
+    if (normalized.status === 'completed' || normalized.status === 'cancelled') {
+      await refreshUser();
+    }
+
+    return normalized;
   };
 
   const updateOrder = (orderId, updates) => {
-    setOrders(prev => prev.map(order => 
-      order.id === orderId ? { ...order, ...updates } : order
-    ));
+    setOrders((prev) =>
+      prev.map((order) => (order.id === orderId ? { ...order, ...updates } : order))
+    );
   };
 
   const deleteOrderByUser = (orderId) => {
-    setOrders(prev => prev.map(order => 
-      order.id === orderId ? { ...order, isDeletedByUser: true } : order
-    ));
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId ? { ...order, isDeletedByUser: true } : order
+      )
+    );
   };
 
   const clearNotification = () => setNotification(null);
 
   const resetOrders = () => {
     setOrders([]);
-    localStorage.setItem('ritual_orders', '[]');
+    localStorage.removeItem('ritual_orders');
     localStorage.setItem('ordersCount', '0');
   };
 
   return (
-    <OrderContext.Provider value={{ 
-      orders, 
-      addOrder, 
-      updateStatus, 
-      updateOrder,
-      deleteOrderByUser,
-      resetOrders,
-      notification, 
-      clearNotification 
-    }}>
+    <OrderContext.Provider
+      value={{
+        orders,
+        ordersLoading,
+        ordersError,
+        refreshOrders,
+        addOrder,
+        updateStatus,
+        updateOrder,
+        deleteOrderByUser,
+        resetOrders,
+        notification,
+        clearNotification,
+      }}
+    >
       {children}
     </OrderContext.Provider>
   );

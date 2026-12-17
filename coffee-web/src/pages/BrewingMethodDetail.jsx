@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { products } from '../products';
+import { api } from '../services';
 
 const methodData = {
   'hario-v60': {
@@ -71,18 +71,35 @@ const BrewingMethodDetail = () => {
   const [recommendedBeans, setRecommendedBeans] = useState([]);
 
   useEffect(() => {
+    let active = true;
     const currentMethod = methodData[methodId];
     if (currentMethod) {
       setMethod(currentMethod);
-      
-      // Filter recommended beans based on roast type
-      const beans = products.filter(p => 
-        p.isSingleOrigin && 
-        p.roast.toLowerCase() === currentMethod.roast.toLowerCase()
-      ).slice(0, 3);
-      setRecommendedBeans(beans);
+      api.getProducts()
+        .then((data) => {
+          if (!active || !Array.isArray(data)) return;
+          const normalized = data.map((p) => ({
+            id: p.productId || p.id,
+            name: p.productName || p.name,
+            price: p.price,
+            image: p.ImageURL || p.imageURL || p.imageUrl || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=600',
+            roast: p.roast || '',
+            region: p.region || 'Single Origin',
+            description: p.description || '',
+            isSingleOrigin: !!p.isSingleOrigin,
+            category: (p.CategoryName || p.category || '').toLowerCase(),
+          }));
+          const matching = normalized.filter((p) =>
+            (p.isSingleOrigin || p.category === 'coffee beans') &&
+            p.roast.toLowerCase() === currentMethod.roast.toLowerCase()
+          );
+          const fallbackBeans = normalized.filter((p) => p.category === 'coffee beans');
+          setRecommendedBeans((matching.length > 0 ? matching : fallbackBeans).slice(0, 3));
+        })
+        .catch(() => {});
     }
     window.scrollTo(0, 0);
+    return () => { active = false; };
   }, [methodId]);
 
   if (!method) return <div className="min-h-screen flex items-center justify-center font-serif text-primary text-2xl">Method not found...</div>;

@@ -1,54 +1,37 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useUI } from '../context/UIContext';
+import { api } from '../services';
 import BundleModal from '../components/Products/BundleModal';
 
 const BrewingGear = () => {
   const [activeTab, setActiveTab] = useState('All Gear');
   const [isBundleModalOpen, setIsBundleModalOpen] = useState(false);
+  const [products, setProducts] = useState([]);
   const { addToCart } = useCart();
   const { showToast } = useUI();
   const limitedRef = useRef(null);
 
-  const products = [
-    {
-      id: "gear-obsidian-grinder",
-      name: "The Obsidian Grinder",
-      price: "420.00",
-      category: "Electric",
-      label: "Limited Edition",
-      description: "Hand-forged titanium burrs with 64 precise grind settings for the uncompromising home barista.",
-      image: "https://lh3.googleusercontent.com/aida-public/AB6AXuAqXLR_iJshZvOWH0a1V05V68TmxNagVzlfUSgXPC372awhpy_hdFFp86LMsq2oKQ4Y6lTCXT4GcH3rdcq-LznH7BvyZJF5OJ4gulOBu9-0qdG15GpRNxFsRYazYY4ynIhw5QXxDzPgxNgnZd_1kDQZd5ArhsfCMfq0HJjvcnAgjTFAwTMvIeWMVe2OS7FpPpp_3K9AVibXn65jJJg-BbdkvcjNZ4xHmkQLwlS6bxXM0XppqXNhtieOfboFvwVTR4MHjtyY3YGypsUB"
-    },
-    {
-      id: "gear-aureum-kettle",
-      name: "Aureum Kettle",
-      price: "185.00",
-      category: "Manual",
-      label: "Manual Pour",
-      description: "Copper-layered precision gooseneck kettle for perfect temperature stability.",
-      image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBt9AtZwA5MNCusAQqpssJDo83SaZHWBS7fwnuanZMXFUhuCmC0fuoHyjBQqpLm-jvari6JyGe3iFB4r-RUzO2_pI05Vcmzd9qT0EuhlnOonRUn_CbzCHTZ5JfRxergbR_ercnM5-CCfADmOMztXz3a4nh5-IKYvjqR4KwB7MQ_1-Fd5yOHV0trBC8f3CTzWSuaT76i94-8vqfzOoFKa5P2pUHuN2-dlQqF0ghz3CXmuDkbYUSsDFxzkY5FGFRFd5z2G_4m_wavfRPh"
-    },
-    {
-      id: "gear-prism-dripper",
-      name: "Prism Dripper",
-      price: "78.00",
-      category: "Manual",
-      label: "V60 Pattern",
-      description: "Borosilicate glass dripper with multi-faceted interior for optimal bloom.",
-      image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBulWnekBkYiYjN2JOWXZgCubhALkO-ktKmpLFz6WwOWwlDjyNDdtII-ze8QdJnVsT755H5_YdP0jfWAr2e-X4X_SipxBIAQbpA_t3NJtFW105pv9_2doqc2VDazYAaqeVvn-NF25NpQeHuqK7p0YdRWKtAEro01X5w8rAk06274MRvpgpDn-AHyXP0tLavsnWdHlG-O98h9rRnowfI8Ung0zZiRmovgHIS0PSYZKjpvxHErKpulqIcawz4asj96lZw-sH_sTOn48JZ"
-    },
-    {
-      id: "gear-terra-cups",
-      name: "Terra Cups (Set of 2)",
-      price: "45.00",
-      category: "Accessories",
-      label: "Stone Clay",
-      description: "Double-walled ceramic cups that capture the heat and aroma of your laboratory's best brews.",
-      image: "https://lh3.googleusercontent.com/aida-public/AB6AXuAqZcApBxa3vH1NvCPbYg0_fyVsfZdNG5xn_c3aeTppuwW7KxiXJP9tTtum-b8o0SJmDRygu3bZoI9dsrE4M1ZeB4hh-2AsH4RFzGloQDvSJ3zn6priEIefUCmgileNsDDvG9vH__Dxp24bcQ_5Ko_QhVBcRJ84vp1tJ4TjxiSMBQ5cK6lumEZIxWe2R3FASn-yZ4m3XKXBGKfRiXpj_5u8EycvsNAeJLEZQ_3IG1JszqXW1q3k6ONZYPl58IGLLRMMaEXAlTIQG8rN"
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    api.getProducts('Brewing Gear')
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        setProducts(data.map((p) => ({
+          id: p.productId || p.id,
+          productId: p.productId || p.id,
+          name: p.productName || p.name,
+          price: p.price,
+          category: (p.label || '').includes('Titanium') ? 'Electric' : (p.label || '').includes('Ceramic') ? 'Accessories' : 'Manual',
+          label: p.label || 'Brewing Gear',
+          description: p.description || '',
+          image: p.ImageURL || p.imageURL || p.imageUrl || 'https://images.unsplash.com/photo-1517668808822-9ebb02f2a0e6?q=80&w=600',
+        })));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const filteredProducts = activeTab === 'All Gear' 
     ? products 
@@ -60,15 +43,12 @@ const BrewingGear = () => {
   };
 
   const handleAddFullSet = () => {
-    // Adding the whole set logic
-    addToCart({
-        id: 'bundle-alchemist-set',
-        name: 'The Complete Alchemist Set',
-        price: '618.80',
-        image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&q=80&w=800',
-        description: 'Complete brewing laboratory bundle.'
-    });
-    showToast("The Alchemist laboratory is being shipped to you!");
+    if (products.length === 0) {
+      showToast('Đang tải danh sách dụng cụ, vui lòng thử lại sau.');
+      return;
+    }
+    products.forEach((p) => addToCart(p));
+    showToast('Đã thêm trọn bộ dụng cụ Alchemist vào giỏ hàng!');
   };
 
   const scrollToLimited = () => {

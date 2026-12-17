@@ -7,15 +7,22 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const result = login({ email, password });
-    if (result.success) {
-      navigate('/');
-    } else {
-      setError(result.message);
+    setError('');
+    setSubmitting(true);
+    try {
+      const result = await login({ email, password });
+      if (result.success) {
+        navigate('/');
+      } else {
+        setError(result.message);
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -86,10 +93,11 @@ const Login = () => {
             </div>
             
             <button 
-              className="w-full bg-stone-800 text-white py-5 px-6 rounded-xl font-bold tracking-widest shadow-xl hover:bg-stone-700 active:scale-[0.98] transition-all duration-300 uppercase text-xs" 
+              className="w-full bg-stone-800 text-white py-5 px-6 rounded-xl font-bold tracking-widest shadow-xl hover:bg-stone-700 active:scale-[0.98] transition-all duration-300 uppercase text-xs disabled:opacity-60 disabled:cursor-not-allowed" 
               type="submit"
+              disabled={submitting}
             >
-              Sign In
+              {submitting ? 'Signing In...' : 'Sign In'}
             </button>
           </form>
 

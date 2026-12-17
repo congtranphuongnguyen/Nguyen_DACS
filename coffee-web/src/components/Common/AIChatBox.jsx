@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { products } from '../../products';
+import { api } from '../../services';
 
 const AIChatBox = () => {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [showGreetingBubble, setShowGreetingBubble] = useState(false);
+  const [catalog, setCatalog] = useState([]);
   const [messages, setMessages] = useState([
     { id: 1, text: "Chào bạn! Tôi là trợ lý Alchemist. Bạn có cần tôi tư vấn dòng Signature phù hợp với khẩu vị sáng nay không?", isAi: true }
   ]);
@@ -13,6 +14,22 @@ const AIChatBox = () => {
   const [isTyping, setIsTyping] = useState(false);
   const [hasShownGreeting, setHasShownGreeting] = useState(false);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    api.getProducts()
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setCatalog(data.map((p) => ({
+            id: p.productId || p.id,
+            name: p.productName || p.name || '',
+            price: p.price || 0,
+          })));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const quickReplies = [
     { text: "☕ Tư vấn vị Morning Mist", value: "tư vấn morning mist" },
@@ -82,7 +99,7 @@ const AIChatBox = () => {
       }
       // --- Intent: Giá cả ---
       else if (lowerText.includes("giá") || lowerText.includes("bao nhiêu")) {
-        let foundProduct = products.find(p => lowerText.includes(p.name.toLowerCase()) || lowerText.includes(p.name.split(' ')[0].toLowerCase()));
+        let foundProduct = catalog.find(p => lowerText.includes(p.name.toLowerCase()) || lowerText.includes(p.name.split(' ')[0].toLowerCase()));
         if (foundProduct) {
           const priceStr = new Intl.NumberFormat('vi-VN').format(foundProduct.price) + 'đ';
           aiResponse = `Bạn muốn hỏi về ${foundProduct.name} đúng không? Sản phẩm này có giá là ${priceStr} nha bạn!`;
@@ -92,13 +109,15 @@ const AIChatBox = () => {
       }
       // --- Intent: Product Deep Dive ---
       else if (lowerText.includes("xem kỹ hơn") || lowerText.includes("chi tiết")) {
+          const midnight = catalog.find(p => p.name.toLowerCase().includes("midnight velvet"));
+          const morning = catalog.find(p => p.name.toLowerCase().includes("morning mist"));
           if (lowerText.includes("midnight velvet")) {
               aiResponse = (
-                  <span>Bạn có thể xem chi tiết dòng này tại đây: <Link to="/product/sig-midnight-velvet" className={linkClass}>Midnight Velvet Details</Link>.</span>
+                  <span>Bạn có thể xem chi tiết dòng này tại đây: <Link to={midnight ? `/product/${midnight.id}` : "/signature-blends"} className={linkClass}>Midnight Velvet Details</Link>.</span>
               );
           } else if (lowerText.includes("morning mist")) {
               aiResponse = (
-                <span>Mời bạn xem kỹ hơn về <Link to="/product/sig-morning-mist" className={linkClass}>Morning Mist Details</Link> tại đây nhé.</span>
+                <span>Mời bạn xem kỹ hơn về <Link to={morning ? `/product/${morning.id}` : "/signature-blends"} className={linkClass}>Morning Mist Details</Link> tại đây nhé.</span>
               );
           } else {
             aiResponse = "Tôi có thông số chi tiết của mọi nghệ phẩm tại đây. Bạn quan tâm đến món nào nhất?";

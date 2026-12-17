@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useUI } from '../../context/UIContext';
+import { api } from '../../services';
 
 const imageMap = {
   'Espresso Alchemist': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
@@ -23,24 +24,25 @@ const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity }) => {
   const { cartSubtotal, cartTotal, appliedReward, freeGift, isCoffeeLover, cartWithGifts, discount, addToCart, cartCount } = useCart();
   const navigate = useNavigate();
   const [removingId, setRemovingId] = useState(null);
+  const [recItems, setRecItems] = useState([]);
 
-  // Recommendations
-  const recItems = [
-    {
-      id: 'p9',
-      name: 'Butter Croissant',
-      price: 35000,
-      image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&q=80&w=800',
-      label: 'Bakery'
-    },
-    {
-      id: 'p10',
-      name: 'Chocolate Muffin',
-      price: 40000,
-      image: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&q=80&w=800',
-      label: 'Bakery'
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    api.getProducts('Bakery & Pastries')
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        setRecItems(data.slice(0, 4).map((p) => ({
+          id: p.productId || p.id,
+          productId: p.productId || p.id,
+          name: p.productName || p.name,
+          price: p.price,
+          image: p.ImageURL || p.imageURL || p.imageUrl || imageMap[p.productName] || DEFAULT_IMAGE,
+          label: p.label || p.CategoryName || 'Bakery',
+        })));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const handleImageError = (e) => {
     e.target.src = 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800';

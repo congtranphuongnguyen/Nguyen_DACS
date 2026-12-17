@@ -14,7 +14,17 @@ const SingleOrigins = () => {
     const fetchProducts = async () => {
       try {
         const data = await api.getProducts();
-        setAllProducts(data);
+        const normalized = Array.isArray(data) ? data.map((p) => ({
+          ...p,
+          id: p.productId || p.id,
+          productId: p.productId || p.id,
+          name: p.productName || p.name || '',
+          image: p.ImageURL || p.imageURL || p.imageUrl || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=600',
+          category: p.CategoryName || p.category || '',
+          roast: p.roast || 'Light Roast',
+          region: p.region || 'Single Origin',
+        })) : [];
+        setAllProducts(normalized);
       } catch (error) {
         console.error("Failed to fetch origins:", error);
       } finally {
@@ -25,7 +35,7 @@ const SingleOrigins = () => {
   }, []);
 
   // Filter single origins from the fetched products
-  const singleOrigins = allProducts.filter(p => p.isSingleOrigin || p.category === 'beans');
+  const singleOrigins = allProducts.filter(p => p.isSingleOrigin || (p.category || '').toLowerCase() === 'coffee beans');
 
   // Apply region and search filters
   const filteredOrigins = singleOrigins.filter(product => {

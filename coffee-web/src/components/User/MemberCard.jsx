@@ -1,106 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { useUI } from '../../context/UIContext';
+import { useAuth } from '../../context/AuthContext';
 
-const MemberCard = ({ userPoints = 750, totalOrders: propTotalOrders = 0 }) => {
-  const { showToast } = useUI();
-  const [points, setPoints] = useState(userPoints);
+const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
+  const { currentUser } = useAuth();
   const [isWheelOpen, setIsWheelOpen] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
   const [wheelRotation, setWheelRotation] = useState(0);
   const [wonPrize, setWonPrize] = useState(null);
-  const [hasSpun, setHasSpun] = useState(false);
-  const [totalOrders, setTotalOrders] = useState(() => {
-    const ordersCountStr = localStorage.getItem('ordersCount');
-    if (ordersCountStr !== null) return parseInt(ordersCountStr);
-    const savedOrders = localStorage.getItem('ritual_orders');
-    if (savedOrders) {
-      try {
-        return JSON.parse(savedOrders).length;
-      } catch (e) {}
-    }
-    return propTotalOrders;
-  });
+  const [hasSpun, setHasSpun] = useState(() => localStorage.getItem('hasSpun') === 'true');
+
+  const points = currentUser?.points ?? userPoints;
+  const totalOrders = currentUser?.totalOrders ?? propTotalOrders;
+  const isCoffeeLover = !!currentUser?.isCoffeeLover || totalOrders >= 5;
 
   useEffect(() => {
     if (localStorage.getItem('hasSpun') === 'true') {
       setHasSpun(true);
     }
-    
-    // Sync points and orders from localStorage dynamically
-    const syncData = () => {
-      const savedPoints = localStorage.getItem('userPoints');
-      if (savedPoints) {
-        setPoints(parseInt(savedPoints));
-      }
-
-      // Check ordersCount first, fallback to ritual_orders count
-      const ordersCountStr = localStorage.getItem('ordersCount');
-      let count = 0;
-      if (ordersCountStr !== null) {
-        count = parseInt(ordersCountStr);
-      } else {
-        const savedOrders = localStorage.getItem('ritual_orders');
-        if (savedOrders) {
-          try {
-            count = JSON.parse(savedOrders).length;
-          } catch (e) {}
-        }
-      }
-      
-      // Notification logic for milestone
-      if ((count >= 5 && localStorage.getItem('isCoffeeLover') !== 'true') || localStorage.getItem('showConfetti') === 'true') {
-        // Trigger Confetti Effect
-        triggerConfetti();
-        localStorage.setItem('isCoffeeLover', 'true');
-        localStorage.removeItem('showConfetti');
-        showToast('Bạn đã mở khóa Secret Menu!');
-      }
-      
-      setTotalOrders(count);
-    };
-
-    const triggerConfetti = () => {
-      // Simple CSS/JS confetti trigger
-      const container = document.createElement('div');
-      container.style.position = 'fixed';
-      container.style.inset = '0';
-      container.style.zIndex = '9999';
-      container.style.pointerEvents = 'none';
-      document.body.appendChild(container);
-
-      for (let i = 0; i < 100; i++) {
-        const particle = document.createElement('div');
-        particle.style.position = 'absolute';
-        particle.style.width = '10px';
-        particle.style.height = '10px';
-        particle.style.backgroundColor = ['#DAA520', '#FFD700', '#F0E68C'][Math.floor(Math.random() * 3)];
-        particle.style.left = Math.random() * 100 + 'vw';
-        particle.style.top = '-10px';
-        particle.style.borderRadius = '50%';
-        particle.style.animation = `fall ${2 + Math.random() * 3}s linear forwards`;
-        container.appendChild(particle);
-      }
-
-      const style = document.createElement('style');
-      style.innerHTML = `
-        @keyframes fall {
-          to { transform: translateY(110vh) rotate(360deg); }
-        }
-      `;
-      document.head.appendChild(style);
-      setTimeout(() => container.remove(), 5000);
-    };
-
-    const interval = setInterval(syncData, 1000); // Check every second
-    window.addEventListener('storage', syncData);
-    
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('storage', syncData);
-    };
-  }, [totalOrders]);
-
-  const isCoffeeLover = totalOrders >= 5;
+  }, []);
   const level = Math.floor(points / 1000) + 1;
   const pointsInLevel = points % 1000;
   const progress = (pointsInLevel / 1000) * 100;

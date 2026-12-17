@@ -1,10 +1,34 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { products } from './products';
+import { api } from './services';
 
 const Home = () => {
-  // Get first 3 products for the featured section
-  const featuredProducts = (products || []).filter(p => p.roast && !p.roast.includes('none')).slice(0, 3);
+  const [featuredProducts, setFeaturedProducts] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api.getProducts()
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        const beans = data
+          .filter((p) => {
+            const cat = (p.CategoryName || p.category || '').toLowerCase();
+            return cat === 'coffee beans' || cat === 'beans' || p.isSingleOrigin;
+          })
+          .slice(0, 3)
+          .map((p) => ({
+            id: p.productId || p.id,
+            name: p.productName || p.name,
+            price: p.price,
+            region: p.region || p.CategoryName || 'Single Origin',
+            description: p.description || '',
+            image: p.ImageURL || p.imageURL || p.imageUrl || 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800',
+          }));
+        setFeaturedProducts(beans);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="animate-in fade-in duration-1000 w-full overflow-x-hidden bg-surface text-on-surface">

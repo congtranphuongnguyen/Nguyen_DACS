@@ -1,29 +1,63 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services';
+import { useAuth } from '../context/AuthContext';
 
 const SecretMenu = ({ onAddClick }) => {
+  const { isLoggedIn, currentUser } = useAuth();
   const [secretProducts, setSecretProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const isUnlocked = !!currentUser?.isCoffeeLover || (currentUser?.totalOrders ?? 0) >= 5;
 
   useEffect(() => {
+    if (!isLoggedIn || !isUnlocked) {
+      setSecretProducts([]);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setError('');
+
     const fetchSecret = async () => {
       try {
         const data = await api.getSecretProducts();
-        setSecretProducts(data);
+        if (active) {
+          setSecretProducts(Array.isArray(data) ? data : []);
+        }
       } catch (err) {
         console.error("Failed to load secret menu:", err);
+        if (active) {
+          setError(err.message || 'Không thể tải Secret Menu.');
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
     fetchSecret();
-  }, []);
+
+    return () => { active = false; };
+  }, [isLoggedIn, isUnlocked, currentUser?.id, currentUser?.totalOrders]);
+
+  if (!isUnlocked) return null;
 
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-amber-500">
         <span className="material-symbols-outlined text-4xl animate-spin">cyclone</span>
         <p className="text-xs uppercase tracking-[0.2em] mt-3 font-bold">Unveiling Arcane Flavors...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mt-16 p-6 rounded-[2rem] border border-amber-500/30 bg-stone-900 text-amber-300 text-center text-sm">
+        {error}
       </div>
     );
   }
@@ -95,7 +129,8 @@ const SecretMenu = ({ onAddClick }) => {
                       id: drink.productId || drink.id,
                       imageURL: productImage,
                       name: productName,
-                      isSecret: true
+                      isSecret: true,
+                      isSoldOut: Boolean(drink.isSoldOut || drink.IsSoldOut)
                     })}
                     className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-400 group-hover:text-yellow-300 flex items-center gap-2 mt-4 hover:gap-3 transition-all cursor-pointer w-fit"
                   >

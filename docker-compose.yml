@@ -1,0 +1,81 @@
+tservices:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: project-coffee-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is required in .env}"
+      MSSQL_PID: "Developer"
+    ports:
+      - "${MSSQL_PORT:-1433}:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "(/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P \"$MSSQL_SA_PASSWORD\" -Q 'SELECT 1')"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: project-coffee-db-init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is required in .env}"
+    volumes:
+      - ./docker/init-db.sql:/init-db.sql:ro
+    entrypoint:
+      [
+        "/bin/bash",
+        "-c",
+        "SQLCMD=/opt/mssql-tools18/bin/sqlcmd; [ -x \"$$SQLCMD\" ] || SQLCMD=/opt/mssql-tools/bin/sqlcmd; \"$$SQLCMD\" -S sqlserver -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -i /init-db.sql"
+      ]
+    restart: "no"
+
+  backend:
+    build:
+      context: ./ProjectCoffee.Backend
+      dockerfile: Dockerfile
+    container_name: project-coffee-backend
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: "${ASPNETCORE_ENVIRONMENT:-Development}"
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=${DB_NAME:-ProjectCoffeeDB};User Id=sa;Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is required in .env};TrustServerCertificate=True;"
+      Jwt__SecretKey: "${JWT_SECRET_KEY:?JWT_SECRET_KEY (>= 32 bytes) is required in .env}"
+      Jwt__Issuer: "${JWT_ISSUER:-ProjectCoffee.Backend}"
+      Jwt__Audience: "${JWT_AUDIENCE:-ProjectCoffee.Frontend}"
+      Jwt__ExpiryMinutes: "${JWT_EXPIRY_MINUTES:-60}"
+      CorsSettings__AllowedOrigins: "${CORS_ALLOWED_ORIGINS:-http://localhost:5173,https://localhost:5173}"
+      SePayQr__Bank: "${SEPAY_BANK:-MBBank}"
+      SePayQr__AccountNumber: "${SEPAY_ACCOUNT_NUMBER:-0000000000}"
+      SePayQr__AccountName: "${SEPAY_ACCOUNT_NAME:-ROAST AND RITUAL}"
+      SePayQr__Template: "${SEPAY_TEMPLATE:-compact}"
+      SePayQr__Prefix: "${SEPAY_PREFIX:-COFFEE}"
+    ports:
+      - "${BACKEND_PORT:-5194}:8080"
+
+  frontend:
+    build:
+      context: ./coffee-web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: "${VITE_API_URL:-http://localhost:5194}"
+    container_name: project-coffee-frontend
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
+volumes:
+  sqlserver_data:
+

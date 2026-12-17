@@ -69,14 +69,21 @@ const SignatureBlends = () => {
   useEffect(() => {
     const fetchSignatureBlends = async () => {
       try {
-        const data = await api.getProducts();
-        const sigMap = {};
-        // Map products by their signature keys for the bento layout
-        const morningMist = data.find(p => p.id === 'sig-morning-mist' || p.name === 'Morning Mist');
-        const midnightVelvet = data.find(p => p.id === 'sig-midnight-velvet' || p.name === 'Midnight Velvet');
-        const goldenHour = data.find(p => p.id === 'sig-golden-hour' || p.name === 'Golden Hour');
-        const wildGeisha = data.find(p => p.id === 'sig-wild-geisha' || p.name === 'Wild Geisha');
-        const obsidian = data.find(p => p.id === 'sig-the-obsidian' || p.name === 'The Obsidian');
+        const rawData = await api.getProducts();
+        const data = Array.isArray(rawData) ? rawData.map((p) => ({
+          ...p,
+          id: p.productId || p.id,
+          productId: p.productId || p.id,
+          name: p.productName || p.name || '',
+          image: p.ImageURL || p.imageURL || p.imageUrl || fallbackImg,
+          label: p.label || p.CategoryName || 'Signature Blend',
+        })) : [];
+
+        const morningMist = data.find(p => p.name === 'Morning Mist');
+        const midnightVelvet = data.find(p => p.name === 'Midnight Velvet');
+        const goldenHour = data.find(p => p.name === 'Golden Hour');
+        const wildGeisha = data.find(p => p.name === 'Wild Geisha');
+        const obsidian = data.find(p => p.name === 'The Obsidian');
 
         setSignatureProducts({
           morningMist: morningMist || { id: 'sig-morning-mist', name: 'Morning Mist', price: '120000', description: 'Loading...' },

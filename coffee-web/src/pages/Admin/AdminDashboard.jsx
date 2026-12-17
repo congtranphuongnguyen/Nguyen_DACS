@@ -1,35 +1,67 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useOrders } from '../../context/OrderContext';
-import { products as initialProducts } from '../../products';
 import { api } from '../../services';
+import { parseBackendDate, toLocalDateKey } from '../../utils/dateUtils';
+
+const splitOrderItems = (itemsStr) => {
+  if (!itemsStr || typeof itemsStr !== 'string') return [];
+  const parts = [];
+  let current = '';
+  let depth = 0;
+
+  for (const ch of itemsStr) {
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+
+    if (ch === ',' && depth === 0) {
+      if (current.trim()) parts.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+};
 
 const AdminDashboard = () => {
   const { currentUser } = useAuth();
-  const { orders, updateStatus } = useOrders();
+  const { orders, ordersLoading, ordersError, refreshOrders, updateStatus } = useOrders();
   const [activeTab, setActiveTab] = useState('products');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(() => toLocalDateKey());
+  const [showAllDates, setShowAllDates] = useState(false);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [savingProduct, setSavingProduct] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const [imageErrors, setImageErrors] = useState({});
 
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const data = await api.getProducts();
-        setProducts(data);
-      } catch (err) {
-        console.error("Failed to fetch products:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProducts();
-  }, []);
+  const fetchProducts = async () => {
+    setLoading(true);
+    try {
+      const data = await api.getProducts(null, true);
+      setProducts(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Không thể tải danh sách sản phẩm.' });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    localStorage.setItem('admin_products', JSON.stringify(products));
-  }, [products]);
+    localStorage.removeItem('admin_products');
+    fetchProducts();
+    refreshOrders();
+  }, [refreshOrders]);
+
+  useEffect(() => {
+    if (activeTab === 'orders' || activeTab === 'overview' || activeTab === 'reports') {
+      refreshOrders();
+    }
+  }, [activeTab, refreshOrders]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -40,52 +72,40 @@ const AdminDashboard = () => {
     description: '',
     roast: 'Medium Roast',
     region: 'N/A',
-    category: 'beans',
-    isHidden: false
+    category: 'Hot Classics',
+    isHidden: false,
+    isSecret: false,
+    isSoldOut: false
   });
-
-  const handleQuickImageUpdate = async (id, newImageURL) => {
-    const product = products.find(p => (p.productId || p.id) === id);
-    if (!product) return;
-    
-    try {
-      const updatedProduct = { 
-        ...product, 
-        imageURL: newImageURL,
-        productId: product.productId || product.id,
-        productName: product.productName || product.name
-      };
-      await api.updateProduct(id, updatedProduct);
-      setProducts(products.map(p => (p.productId || p.id) === id ? { ...p, imageURL: newImageURL } : p));
-      alert("Cập nhật ảnh thành công!");
-    } catch (err) {
-      alert("Lỗi: " + err.message);
-    }
-  };
 
   const handleOpenModal = (product = null) => {
     if (product) {
       setEditingProduct(product);
       setFormData({
-        name: product.productName || product.name,
-        price: product.price,
-        imageURL: product.ImageURL || product.imageURL || product.imageUrl || product.image,
-        description: product.description,
+        name: product.productName || product.name || '',
+        price: product.price ?? '',
+        imageURL: product.ImageURL || product.imageURL || product.imageUrl || product.image || '',
+        description: product.description || '',
         roast: product.roast || 'Medium Roast',
         region: product.region || 'N/A',
-        category: product.category || 'beans',
-        isHidden: product.isHidden || false
+        category: product.CategoryName || product.categoryName || product.category || 'Hot Classics',
+        isHidden: !!product.isHidden,
+        isSecret: !!product.isSecret,
+        isSoldOut: !!product.isSoldOut
       });
     } else {
       setEditingProduct(null);
       setFormData({
         name: '',
         price: '',
-        image: '',
+        imageURL: '',
         description: '',
         roast: 'Medium Roast',
         region: 'N/A',
-        category: 'beans'
+        category: 'Hot Classics',
+        isHidden: false,
+        isSecret: false,
+        isSoldOut: false
       });
     }
     setIsModalOpen(true);
@@ -97,65 +117,98 @@ const AdminDashboard = () => {
   };
 
   const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    const { name, value, type, checked } = e.target;
+    setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSavingProduct(true);
+    setFeedback(null);
+
     const productId = editingProduct?.productId || editingProduct?.id;
+    const payload = {
+      productName: formData.name.trim(),
+      price: parseFloat(formData.price),
+      imageURL: formData.imageURL?.trim() || null,
+      categoryName: formData.category,
+      description: formData.description?.trim() || null,
+      isHidden: !!formData.isHidden,
+      isSecret: !!formData.isSecret,
+      isSoldOut: !!formData.isSoldOut
+    };
+
     try {
       if (editingProduct) {
-        const payload = {
-          productId: productId,
-          productName: formData.name,
-          price: parseFloat(formData.price),
-          imageURL: formData.imageURL,
-          category: formData.category,
-          description: formData.description,
-          isHidden: formData.isHidden
-        };
-        const result = await api.updateProduct(productId, payload);
-        
-        // Refresh product list from SQL to ensure sync
-        const freshData = await api.getProducts();
-        setProducts(freshData);
-        
-        handleCloseModal();
+        await api.updateProduct(productId, payload);
+        setFeedback({ type: 'success', message: `Đã cập nhật sản phẩm "${payload.productName}".` });
+      } else {
+        await api.createProduct(payload);
+        setFeedback({ type: 'success', message: `Đã thêm sản phẩm mới "${payload.productName}".` });
       }
+
+      await fetchProducts();
+      handleCloseModal();
     } catch (err) {
-      alert("Lỗi: " + err.message);
+      setFeedback({ type: 'error', message: err.message || 'Thao tác sản phẩm thất bại.' });
+    } finally {
+      setSavingProduct(false);
     }
   };
 
-  const handleDeleteProduct = (id) => {
-    if (window.confirm('Are you sure you want to delete this product?')) {
-      setProducts(products.filter(p => (p.productId || p.id) !== id));
+  const handleDeleteProduct = async (id, name) => {
+    if (!window.confirm(`Bạn có chắc muốn xóa sản phẩm "${name}" không?`)) {
+      return;
+    }
+
+    setFeedback(null);
+    try {
+      await api.deleteProduct(id);
+      setProducts(prev => prev.filter(p => (p.productId || p.id) !== id));
+      setFeedback({ type: 'success', message: `Đã xóa sản phẩm "${name}".` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Không thể xóa sản phẩm.' });
     }
   };
 
-  // Group orders by date for reports
+  const handleOrderStatusChange = async (orderId, nextStatus) => {
+    setUpdatingOrderId(orderId);
+    setFeedback(null);
+    try {
+      await updateStatus(orderId, nextStatus);
+      setFeedback({ type: 'success', message: `Đã cập nhật trạng thái đơn #${orderId} sang "${nextStatus}".` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.message || 'Không thể cập nhật trạng thái đơn hàng.' });
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  // Group orders by local date for reports and overview
   const dailyStats = useMemo(() => {
     const stats = {};
     orders.forEach(order => {
-      try {
-        if (!order.createdAt) return;
-        const date = new Date(order.createdAt).toISOString().split('T')[0];
-        if (!stats[date]) {
-          stats[date] = { count: 0, revenue: 0, orders: [] };
-        }
-        stats[date].count += 1;
-        const price = typeof order.total === 'string' 
-          ? parseFloat(order.total.replace(/[^0-9.-]+/g, "")) 
-          : order.total;
-        stats[date].revenue += isNaN(price) ? 0 : price;
-        stats[date].orders.push(order);
-      } catch (e) {}
+      if (!order.createdAt || order.status === 'cancelled') return;
+      const date = toLocalDateKey(order.createdAt);
+      if (!date) return;
+
+      if (!stats[date]) {
+        stats[date] = { count: 0, revenue: 0, orders: [] };
+      }
+      stats[date].count += 1;
+      const price = typeof order.total === 'string'
+        ? parseFloat(order.total.replace(/[^0-9.-]+/g, ''))
+        : Number(order.total);
+      stats[date].revenue += Number.isNaN(price) ? 0 : price;
+      stats[date].orders.push(order);
     });
     return Object.entries(stats)
       .map(([date, data]) => ({ date, ...data }))
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [orders]);
+
+  const todayKey = toLocalDateKey();
+  const todayStats = dailyStats.find(s => s.date === todayKey) || { count: 0, revenue: 0, orders: [] };
 
   const downloadReport = (dateData) => {
     const csvContent = "data:text/csv;charset=utf-8," 
@@ -171,27 +224,119 @@ const AdminDashboard = () => {
     document.body.removeChild(link);
   };
 
-  // Safe filtered orders calculation
-  const filteredOrders = orders.filter(order => {
-    if (!order.createdAt) return false;
-    try {
-      const d = new Date(order.createdAt);
-      if (isNaN(d.getTime())) return false;
-      return d.toISOString().split('T')[0] === selectedDate;
-    } catch (e) {
-      return false;
+  // Safe filtered orders calculation using local calendar date
+  const filteredOrders = useMemo(() => {
+    return orders.filter(order => {
+      if (showAllDates) return true;
+      if (!order.createdAt) return false;
+      return toLocalDateKey(order.createdAt) === selectedDate;
+    }).sort((a, b) => {
+      const da = parseBackendDate(a.createdAt)?.getTime() || 0;
+      const db = parseBackendDate(b.createdAt)?.getTime() || 0;
+      return db - da;
+    });
+  }, [orders, selectedDate, showAllDates]);
+
+  const analytics = useMemo(() => {
+    const toppingCounts = {};
+    const productCounts = {};
+
+    todayStats.orders.forEach(order => {
+      let foundToppingInItems = false;
+      const itemSegments = splitOrderItems(order.items);
+
+      itemSegments.forEach(segment => {
+        const match = segment.match(/^(.+?)\s*\(([^)]+)\)$/);
+        if (match) {
+          const itemName = match[1].trim();
+          const detailText = match[2];
+          const qtyMatch = detailText.match(/^(\d+)/);
+          const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
+
+          if (itemName && !itemName.toLowerCase().includes('quà tặng')) {
+            productCounts[itemName] = (productCounts[itemName] || 0) + qty;
+          }
+
+          const plusIdx = detailText.indexOf('+');
+          if (plusIdx !== -1) {
+            const toppingsPart = detailText.slice(plusIdx + 1);
+            toppingsPart.split(',').forEach(rawTopping => {
+              const name = rawTopping.trim();
+              if (name) {
+                foundToppingInItems = true;
+                toppingCounts[name] = (toppingCounts[name] || 0) + qty;
+              }
+            });
+          }
+        } else if (segment) {
+          productCounts[segment] = (productCounts[segment] || 0) + 1;
+        }
+      });
+
+      if (!foundToppingInItems && order.topping) {
+        order.topping.split(',').forEach(rawTopping => {
+          const name = rawTopping.trim();
+          if (name) {
+            toppingCounts[name] = (toppingCounts[name] || 0) + 1;
+          }
+        });
+      }
+    });
+
+    const topToppings = Object.entries(toppingCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+
+    const topProducts = Object.entries(productCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3);
+
+    const alerts = [];
+    const pendingOrders = orders.filter(o => o.status === 'pending');
+    const processingOrders = orders.filter(o => o.status === 'processing');
+    const readyOrders = orders.filter(o => o.status === 'ready');
+    const soldOutProducts = products.filter(p => p.isSoldOut);
+
+    if (pendingOrders.length > 0) {
+      alerts.push({
+        id: 'pending-orders',
+        type: 'warning',
+        icon: 'pending_actions',
+        title: 'Đơn chờ tiếp nhận',
+        message: `Hiện có ${pendingOrders.length} đơn hàng đang chờ Admin xác nhận sang trạng thái pha chế.`
+      });
     }
-  }).sort((a, b) => {
-    const da = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const db = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-    return db - da;
-  });
 
-  const [analytics, setAnalytics] = useState({ topToppings: [], alerts: [] });
+    if (readyOrders.length > 0) {
+      alerts.push({
+        id: 'ready-orders',
+        type: 'info',
+        icon: 'notifications_active',
+        title: 'Đơn sẵn sàng giao/nhận',
+        message: `Có ${readyOrders.length} đơn đã pha xong (ready), chờ hoàn tất giao cho khách.`
+      });
+    } else if (processingOrders.length > 0) {
+      alerts.push({
+        id: 'processing-orders',
+        type: 'info',
+        icon: 'coffee_maker',
+        title: 'Đang pha chế',
+        message: `Quầy bar đang thực hiện ${processingOrders.length} đơn hàng.`
+      });
+    }
 
-  useEffect(() => {
-    // Analytics call removed to clean console (endpoint not implemented)
-  }, [orders]);
+    if (soldOutProducts.length > 0) {
+      alerts.push({
+        id: 'sold-out',
+        type: 'warning',
+        icon: 'inventory_2',
+        title: 'Sản phẩm hết hàng',
+        message: `${soldOutProducts.length} sản phẩm đang ở trạng thái Sold Out.`
+      });
+    }
+
+    return { topToppings, topProducts, alerts };
+  }, [orders, products, todayStats]);
 
   return (
     <div className="max-w-[1440px] mx-auto px-6 md:px-12 py-12 animate-in fade-in duration-700">
@@ -233,6 +378,28 @@ const AdminDashboard = () => {
           </button>
         </div>
       </header>
+
+      {feedback && (
+        <div className={`mb-8 p-4 rounded-2xl border flex items-center justify-between gap-4 ${
+          feedback.type === 'error'
+            ? 'bg-red-50 border-red-200 text-red-700'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+        }`}>
+          <div className="flex items-center gap-3 text-sm font-medium">
+            <span className="material-symbols-outlined text-lg">
+              {feedback.type === 'error' ? 'error' : 'check_circle'}
+            </span>
+            <span>{feedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-bold uppercase tracking-wider opacity-70 hover:opacity-100"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
 
       {activeTab === 'overview' && (
         <section className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-12">
@@ -297,7 +464,29 @@ const AdminDashboard = () => {
                     </div>
                   </div>
                 )) : (
-                  <p className="text-stone-400 italic text-center py-10">Chưa có dữ liệu topping trong ngày.</p>
+                  <p className="text-stone-400 italic text-center py-4">
+                    {todayStats.count > 0
+                      ? 'Các đơn hôm nay chưa có món nào chọn thêm topping.'
+                      : 'Chưa có dữ liệu topping trong ngày.'}
+                  </p>
+                )}
+
+                {analytics.topProducts.length > 0 && (
+                  <div className="pt-8 border-t border-stone-100 space-y-5">
+                    <div className="flex justify-between items-center">
+                      <h4 className="text-sm font-bold uppercase tracking-wider text-stone-500">Top 3 Món bán chạy hôm nay</h4>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-stone-400">{todayStats.count} đơn hôm nay</span>
+                    </div>
+                    {analytics.topProducts.map(([name, count], index) => (
+                      <div key={name} className="flex justify-between items-center text-sm">
+                        <div className="flex items-center gap-3">
+                          <span className="w-6 h-6 rounded-full bg-stone-100 text-stone-700 flex items-center justify-center text-xs font-bold">{index + 1}</span>
+                          <span className="font-semibold text-stone-800">{name}</span>
+                        </div>
+                        <span className="font-bold text-stone-900">{count} món</span>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
@@ -309,12 +498,12 @@ const AdminDashboard = () => {
               <div className="space-y-10">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-stone-400 mb-2">Đơn hàng hôm nay</p>
-                  <p className="text-4xl font-bold font-headline">{(dailyStats.find(s => s.date === new Date().toISOString().split('T')[0])?.count || 0)}</p>
+                  <p className="text-4xl font-bold font-headline">{todayStats.count}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-stone-400 mb-2">Doanh thu dự tính</p>
                   <p className="text-4xl font-bold font-headline">
-                    {new Intl.NumberFormat('vi-VN').format(dailyStats.find(s => s.date === new Date().toISOString().split('T')[0])?.revenue || 0)}đ
+                    {new Intl.NumberFormat('vi-VN').format(todayStats.revenue)}đ
                   </p>
                 </div>
               </div>
@@ -370,8 +559,10 @@ const AdminDashboard = () => {
                           </div>
                           <div>
                             <p className="font-bold text-stone-850 text-sm leading-snug">{product.productName || product.name}</p>
-                            <div className="flex items-center gap-2 mt-1.5">
+                          <div className="flex items-center gap-2 mt-1.5">
                               {product.isHidden && <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[8px] font-bold rounded uppercase">Hidden</span>}
+                              {product.isSecret && <span className="px-2 py-0.5 bg-purple-100 text-purple-700 text-[8px] font-bold rounded uppercase">Secret</span>}
+                              {product.isSoldOut && <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[8px] font-bold rounded uppercase">Sold Out</span>}
                               {product.roast && product.roast !== 'N/A' && (
                                 <p className="text-xs text-stone-400 font-medium">{product.roast}</p>
                               )}
@@ -381,7 +572,7 @@ const AdminDashboard = () => {
                       </td>
                       <td className="px-8 py-7 align-middle">
                         <span className="px-3 py-1 rounded-full bg-stone-100 text-stone-600 text-[9px] font-bold uppercase tracking-widest border border-stone-200/30">
-                          {product.category}
+                          {product.CategoryName || product.category || 'Uncategorized'}
                         </span>
                       </td>
                       <td className="px-8 py-7 align-middle font-semibold text-stone-800 text-xs">
@@ -397,7 +588,7 @@ const AdminDashboard = () => {
                             <span className="material-symbols-outlined text-lg">edit</span>
                           </button>
                           <button 
-                            onClick={() => handleDeleteProduct(productId)}
+                            onClick={() => handleDeleteProduct(productId, product.productName || product.name)}
                             className="p-2 hover:bg-red-50 rounded-xl text-stone-400 hover:text-red-600 transition-colors flex items-center justify-center cursor-pointer border border-stone-200/40 hover:border-red-200"
                             title="Xóa"
                           >
@@ -410,6 +601,11 @@ const AdminDashboard = () => {
                 })}
               </tbody>
             </table>
+            {loading && (
+              <div className="py-12 text-center text-stone-400 text-sm italic">
+                Đang tải danh sách sản phẩm...
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -424,19 +620,52 @@ const AdminDashboard = () => {
                 <input 
                   type="date" 
                   value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedDate(e.target.value);
+                    setShowAllDates(false);
+                  }}
                   className="bg-transparent border-none focus:ring-0 text-xs font-bold uppercase tracking-widest text-stone-800 outline-none cursor-pointer"
                 />
               </div>
               <div className="h-4 w-[1px] bg-stone-200 hidden md:block"></div>
               <button 
-                onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}
-                className="px-4 py-2 bg-stone-900 text-white rounded-xl text-[9px] font-bold uppercase tracking-widest hover:bg-stone-800 transition-all shadow-md"
+                onClick={() => {
+                  setSelectedDate(toLocalDateKey());
+                  setShowAllDates(false);
+                }}
+                className={`px-4 py-2 rounded-xl text-[9px] font-bold uppercase tracking-widest transition-all ${
+                  !showAllDates
+                    ? 'bg-stone-900 text-white shadow-md hover:bg-stone-800'
+                    : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
+                }`}
               >
-                Khởi tạo ngày mới (Today)
+                Hôm nay (Today)
+              </button>
+              <button
+                onClick={() => setShowAllDates(prev => !prev)}
+                className={`px-4 py-2 rounded-xl text-[9px] font-bold uppercase tracking-widest transition-all ${
+                  showAllDates
+                    ? 'bg-stone-900 text-white shadow-md hover:bg-stone-800'
+                    : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                {showAllDates ? `Đang xem tất cả (${orders.length})` : `Tất cả đơn (${orders.length})`}
+              </button>
+              <button
+                onClick={() => refreshOrders()}
+                disabled={ordersLoading}
+                className="px-4 py-2 bg-white border border-stone-200 text-stone-700 rounded-xl text-[9px] font-bold uppercase tracking-widest hover:bg-stone-100 transition-all disabled:opacity-50"
+              >
+                {ordersLoading ? 'Đang tải...' : 'Làm mới'}
               </button>
             </div>
           </div>
+
+          {ordersError && (
+            <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {ordersError}
+            </div>
+          )}
 
           <div className="bg-white rounded-3xl border border-stone-100 shadow-sm overflow-hidden">
             <table className="w-full text-left border-collapse">
@@ -506,26 +735,38 @@ const AdminDashboard = () => {
                         <div className="flex justify-end gap-2">
                           {order.status === 'pending' && (
                             <button 
-                              onClick={() => updateStatus(order.id, 'processing')}
-                              className="px-4 py-2 bg-stone-900 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-stone-800 transition-all"
+                              disabled={updatingOrderId === order.id}
+                              onClick={() => handleOrderStatusChange(order.id, 'processing')}
+                              className="px-4 py-2 bg-stone-900 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-stone-800 transition-all disabled:opacity-50"
                             >
-                              Bắt đầu làm
+                              {updatingOrderId === order.id ? 'Đang lưu...' : 'Bắt đầu làm'}
                             </button>
                           )}
                           {order.status === 'processing' && (
                             <button 
-                              onClick={() => updateStatus(order.id, 'ready')}
-                              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-blue-500 transition-all"
+                              disabled={updatingOrderId === order.id}
+                              onClick={() => handleOrderStatusChange(order.id, 'ready')}
+                              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-blue-500 transition-all disabled:opacity-50"
                             >
-                              Đã xong / Mời lấy
+                              {updatingOrderId === order.id ? 'Đang lưu...' : 'Đã xong / Mời lấy'}
                             </button>
                           )}
                           {order.status === 'ready' && (
                             <button 
-                              onClick={() => updateStatus(order.id, 'completed')}
-                              className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-emerald-500 transition-all"
+                              disabled={updatingOrderId === order.id}
+                              onClick={() => handleOrderStatusChange(order.id, 'completed')}
+                              className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-emerald-500 transition-all disabled:opacity-50"
                             >
-                              Đã nhận hàng
+                              {updatingOrderId === order.id ? 'Đang lưu...' : 'Đã nhận hàng'}
+                            </button>
+                          )}
+                          {(order.status === 'pending' || order.status === 'processing' || order.status === 'ready') && (
+                            <button
+                              disabled={updatingOrderId === order.id}
+                              onClick={() => handleOrderStatusChange(order.id, 'cancelled')}
+                              className="px-3 py-2 bg-red-50 text-red-600 border border-red-200 rounded-lg text-[9px] font-bold uppercase tracking-widest hover:bg-red-100 transition-all disabled:opacity-50"
+                            >
+                              Hủy
                             </button>
                           )}
                         </div>
@@ -537,7 +778,11 @@ const AdminDashboard = () => {
             </table>
             {filteredOrders.length === 0 && (
               <div className="py-20 text-center text-stone-400">
-                <p className="text-sm italic">Không có đơn hàng nào trong ngày {selectedDate.split('-').reverse().join('/')}.</p>
+                <p className="text-sm italic">
+                  {showAllDates
+                    ? 'Chưa có đơn hàng nào trên hệ thống.'
+                    : `Không có đơn hàng nào trong ngày ${selectedDate.split('-').reverse().join('/')}.`}
+                </p>
               </div>
             )}
           </div>
@@ -608,7 +853,7 @@ const AdminDashboard = () => {
               <div key={order.id} className="bg-white p-8 rounded-[2.5rem] border border-stone-100 shadow-sm hover:shadow-xl transition-all group">
                 <div className="flex justify-between items-start mb-6">
                   <div>
-                    <p className="text-[9px] font-bold uppercase tracking-widest text-stone-400 mb-1">#{order.id} • {order.user.split('@')[0]}</p>
+                    <p className="text-[9px] font-bold uppercase tracking-widest text-stone-400 mb-1">#{order.id} • {(order.user || 'guest').split('@')[0]}</p>
                     <div className="flex gap-1">
                       {[...Array(5)].map((_, i) => (
                         <span key={i} className={`material-symbols-outlined text-sm ${i < order.flavorNote.rating ? 'text-amber-500' : 'text-stone-100'}`} style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
@@ -672,6 +917,9 @@ const AdminDashboard = () => {
                   <label className="text-[10px] font-bold uppercase tracking-widest text-stone-400">Price (VNĐ)</label>
                   <input 
                     required
+                    type="number"
+                    min="0"
+                    step="1000"
                     name="price"
                     value={formData.price}
                     onChange={handleInputChange}
@@ -684,7 +932,6 @@ const AdminDashboard = () => {
               <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-widest text-stone-400">Image URL</label>
                 <input 
-                  required
                   name="imageURL"
                   value={formData.imageURL}
                   onChange={handleInputChange}
@@ -716,10 +963,29 @@ const AdminDashboard = () => {
                     onChange={handleInputChange}
                     className="w-full bg-stone-50 border-none rounded-xl px-5 py-4 focus:ring-2 focus:ring-stone-800 outline-none transition-all font-medium appearance-none"
                   >
-                    <option value="beans">Coffee Beans</option>
-                    <option value="gear">Brewing Gear</option>
+                    <option value="Hot Classics">Hot Classics</option>
+                    <option value="Cold Alchemy">Cold Alchemy</option>
+                    <option value="Bakery & Pastries">Bakery & Pastries</option>
+                    <option value="Trà & Trà Sữa">Trà & Trà Sữa</option>
+                    <option value="Coffee Beans">Coffee Beans</option>
+                    <option value="Brewing Gear">Brewing Gear</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                  <input type="checkbox" name="isHidden" checked={!!formData.isHidden} onChange={handleInputChange} className="rounded" />
+                  Ẩn sản phẩm (Hidden)
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                  <input type="checkbox" name="isSecret" checked={!!formData.isSecret} onChange={handleInputChange} className="rounded" />
+                  Secret Menu
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+                  <input type="checkbox" name="isSoldOut" checked={!!formData.isSoldOut} onChange={handleInputChange} className="rounded" />
+                  Hết hàng (Sold Out)
+                </label>
               </div>
 
               <div className="space-y-2">
@@ -744,9 +1010,10 @@ const AdminDashboard = () => {
                 </button>
                 <button 
                   type="submit"
-                  className="flex-[2] py-5 bg-stone-900 text-white rounded-2xl text-[10px] font-bold uppercase tracking-widest hover:bg-stone-800 transition-all shadow-xl active:scale-95"
+                  disabled={savingProduct}
+                  className="flex-[2] py-5 bg-stone-900 text-white rounded-2xl text-[10px] font-bold uppercase tracking-widest hover:bg-stone-800 transition-all shadow-xl active:scale-95 disabled:opacity-50"
                 >
-                  {editingProduct ? 'Save Changes' : 'Launch Product'}
+                  {savingProduct ? 'Saving...' : (editingProduct ? 'Save Changes' : 'Launch Product')}
                 </button>
               </div>
             </form>

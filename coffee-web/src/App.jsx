@@ -41,8 +41,16 @@ import AIChatBox from './components/Common/AIChatBox';
 import OrderNotificationPopup from './components/Common/OrderNotificationPopup';
 
 const ProtectedRoute = ({ children, adminOnly = false }) => {
-  const { isLoggedIn, isAdmin } = useAuth();
+  const { isLoggedIn, isAdmin, authLoading } = useAuth();
   
+  if (authLoading) {
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center text-stone-500 text-sm">
+        Đang xác thực phiên đăng nhập...
+      </div>
+    );
+  }
+
   if (!isLoggedIn) {
     return <Navigate to="/login" />;
   }
@@ -178,7 +186,11 @@ function AppContent() {
           <Route path="/subscriptions" element={<Subscriptions />} />
           <Route path="/product/:productId" element={<div className="max-w-[1440px] mx-auto px-6 md:px-12"><ProductDetail /></div>} />
           <Route path="/cart" element={<div className="max-w-[1440px] mx-auto px-6 md:px-12"><CartPage items={cart} onRemove={removeFromCart} onUpdateQuantity={updateQuantity} /></div>} />
-          <Route path="/checkout" element={<div className="max-w-[1440px] mx-auto px-6 md:px-12"><Checkout items={cart} onClearCart={clearCart} /></div>} />
+          <Route path="/checkout" element={
+            <ProtectedRoute>
+              <div className="max-w-[1440px] mx-auto px-6 md:px-12"><Checkout items={cart} onClearCart={clearCart} /></div>
+            </ProtectedRoute>
+          } />
           <Route path="/sommelier" element={<AISommelier />} />
 
           <Route path="/profile" element={

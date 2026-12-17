@@ -38,5 +38,17 @@ namespace ProjectCoffee.Backend.Models
         public bool? IsHidden { get; set; } // Flag for secret items
         public bool? IsSecret { get; set; }
         public bool? IsSoldOut { get; set; }
+
+        [MaxLength(60)]
+        [System.Text.Json.Serialization.JsonPropertyName("roast")]
+        public string? RoastLevel { get; set; }
+
+        [MaxLength(100)]
+        [System.Text.Json.Serialization.JsonPropertyName("region")]
+        public string? Region { get; set; }
+
+        [MaxLength(100)]
+        [System.Text.Json.Serialization.JsonPropertyName("label")]
+        public string? Label { get; set; }
     }
 }
