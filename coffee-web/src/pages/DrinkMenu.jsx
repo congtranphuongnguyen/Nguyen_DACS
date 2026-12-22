@@ -5,11 +5,11 @@ import { useCart } from '../context/CartContext';
 import { useUI } from '../context/UIContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services';
-import heroImage from '../assets/hero.png';
 import grinderImage from '../assets/precision_hand_grinder.png';
 import MemberCard from '../components/User/MemberCard';
 import DrinkCustomizationModal from '../components/DrinkCustomizationModal';
 import SecretMenu from '../components/SecretMenu';
+import { resolveProductImage, handleProductImageError } from '../utils/productImages';
 
 const dailyQuests = [
   { id: 1, title: 'Uống 1 ly Cold Brew', xp: 20, targetProduct: 'Cold Brew' },
@@ -19,7 +19,7 @@ const dailyQuests = [
 
 const DrinkMenu = () => {
   const { cart, toggleCart, cartCount, addToCart, isCoffeeLover } = useCart();
-  const { isLoggedIn, isAdmin, currentUser, refreshUser } = useAuth();
+  const { isLoggedIn, authLoading, isAdmin, currentUser, refreshUser } = useAuth();
   const { openModal, isDarkMode, toggleDarkMode, showToast } = useUI();
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,47 +33,57 @@ const DrinkMenu = () => {
 
   const [currentQuest, setCurrentQuest] = useState(null);
   const [isQuestCompleted, setIsQuestCompleted] = useState(false);
+  const [isUserSynced, setIsUserSynced] = useState(false);
 
   const userPoints = currentUser?.points ?? 0;
   const totalOrders = currentUser?.totalOrders ?? 0;
-  const canAccessSecretMenu = isCoffeeLover || totalOrders >= 5;
+  const isServerUnlocked = Boolean(
+    !authLoading &&
+    isLoggedIn &&
+    isUserSynced &&
+    currentUser &&
+    currentUser.isCoffeeLover === true
+  );
+  const canAccessSecretMenu = !authLoading && isCoffeeLover === true && isServerUnlocked;
 
   useEffect(() => {
-    if (isLoggedIn) {
-      refreshUser();
+    let active = true;
+    if (authLoading) {
+      setIsUserSynced(false);
+      return () => { active = false; };
     }
-  }, [isLoggedIn, refreshUser]);
+
+    if (!isLoggedIn) {
+      setIsUserSynced(false);
+      return () => { active = false; };
+    }
+
+    setIsUserSynced(false);
+    refreshUser().finally(() => {
+      if (active) {
+        setIsUserSynced(true);
+      }
+    });
+
+    return () => { active = false; };
+  }, [authLoading, isLoggedIn, currentUser?.id, refreshUser]);
+
+  useEffect(() => {
+    if (!canAccessSecretMenu && activeCategory === 'Secret Menu') {
+      setActiveCategory('All');
+    }
+  }, [canAccessSecretMenu, activeCategory]);
 
   useEffect(() => {
     const randomIndex = Math.floor(Math.random() * dailyQuests.length);
     setCurrentQuest(dailyQuests[randomIndex]);
   }, []);
 
-  // Mapping product names to high-quality images for when SQL ImageURL is empty
-  const imageMap = {
-    'Espresso Alchemist': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-    'Espresso': heroImage,
-    'Macchiato': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-    'Flat White': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-    'Latte Nghệ Thuật': 'https://images.unsplash.com/photo-1534778101976-62847782c213?q=80&w=600&auto=format&fit=crop',
-    'Latte': 'https://vinbarista.com/vnt_upload/news/08_2022/latte_la_gi.jpg',
-    'Cold Brew': 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?q=80&w=600&auto=format&fit=crop',
-    'Iced Vanilla Latte': 'https://vinbarista.com/vnt_upload/news/08_2022/latte_la_gi.jpg',
-    'Butter Croissant': 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&q=80&w=800',
-    'Chocolate Muffin': 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&q=80&w=800',
-    'Trà Đào Đá Xay': 'https://dayphache.edu.vn/wp-content/uploads/2020/02/tra-dao-da-xay-thom-ngon.jpg'
-  };
-
-  const DEFAULT_IMAGE = "https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800";
-
   useEffect(() => {
     const fetchDrinks = async () => {
       setLoading(true);
       try {
         const data = await api.getProducts(); // Fetch all products to handle Secret Menu correctly
-        console.log(`[SQL Sync] Received ${data?.length || 0} products`);
-        console.log("Menu Items (drinks) received:", data);
-
         setDrinks(data || []);
       } catch (error) {
         console.error("Critical API Error:", error);
@@ -145,34 +155,9 @@ const DrinkMenu = () => {
 
     if (foundDrink) {
       const productName = foundDrink.productName || foundDrink.name || '';
-      const lowerName = productName.toLowerCase();
-      const drinkCategory = (foundDrink.categoryName || foundDrink.CategoryName || '').toLowerCase();
-      const dbImage = foundDrink.imageUrl || foundDrink.imageURL || foundDrink.ImageURL || foundDrink.image;
-      let productImage = dbImage;
+      const productImage = resolveProductImage(foundDrink);
       const isSecretItem = foundDrink.isSecret || foundDrink.IsSecret || foundDrink.isHidden || foundDrink.IsHidden || (foundDrink.categoryName || foundDrink.CategoryName) === 'Secret Menu';
       const isSoldOut = foundDrink.isSoldOut || foundDrink.IsSoldOut;
-
-      if (!productImage) {
-        if (isSecretItem) {
-          productImage = imageMap[productName] || heroImage;
-        } else if (lowerName === 'latte nghệ thuật') {
-          productImage = "https://images.unsplash.com/photo-1534778101976-62847782c213?q=80&w=600&auto=format&fit=crop";
-        } else if (lowerName === 'espresso alchemist') {
-          productImage = "https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop";
-        } else if (lowerName.includes('trà đào')) {
-          productImage = "https://dayphache.edu.vn/wp-content/uploads/2020/02/tra-dao-da-xay-thom-ngon.jpg";
-        } else if (lowerName.includes('latte')) {
-          productImage = "https://vinbarista.com/vnt_upload/news/08_2022/latte_la_gi.jpg";
-        } else if (lowerName.includes('espresso')) {
-          productImage = heroImage;
-        } else if (lowerName.includes('cold brew')) {
-          productImage = "https://images.unsplash.com/photo-1517701604599-bb29b565090c?q=80&w=600&auto=format&fit=crop";
-        } else if (drinkCategory.includes('bakery') || lowerName.includes('bánh')) {
-          productImage = 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&q=80&w=800';
-        } else {
-          productImage = imageMap[productName] || heroImage;
-        }
-      }
 
       const productToAdd = {
         ...foundDrink,
@@ -189,7 +174,7 @@ const DrinkMenu = () => {
         addToCart({
           ...fallbackDrink,
           id: fallbackDrink.productId || fallbackDrink.id,
-          imageURL: fallbackDrink.imageURL || fallbackDrink.ImageURL || heroImage,
+          imageURL: resolveProductImage(fallbackDrink),
           name: fallbackDrink.productName || fallbackDrink.name,
         });
       }
@@ -273,9 +258,9 @@ const DrinkMenu = () => {
           </div>
         </section>
 
-        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-3 gap-12 mt-12 items-start">
+        <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 mt-10 items-start">
           {/* Main Menu Content */}
-          <div className="lg:col-span-2 space-y-12">
+          <div className="lg:col-span-8 xl:col-span-9 space-y-12 min-w-0">
             {/* Categories Section */}
             <section className="font-body">
               <div className="flex overflow-x-auto gap-3 pb-2 no-scrollbar justify-center lg:justify-start">
@@ -326,40 +311,12 @@ const DrinkMenu = () => {
                         </div>
                       )}
                     </div>
-                    <div className={`grid grid-cols-1 ${category === 'Cold Alchemy' || category === 'Bakery & Pastries' ? 'md:grid-cols-2' : 'md:grid-cols-1'} gap-8`}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       {categoryDrinks.map((drink) => {
                         const productName = drink.productName || drink.name || '';
                         const lowerName = productName.toLowerCase();
-                        const drinkCategory = (drink.categoryName || drink.CategoryName || '').toLowerCase();
-
-                        // Priority Image Mapping Logic: SQL Data > Image Map > Default Hero
-                        const dbImage = drink.imageUrl || drink.imageURL || drink.ImageURL || drink.image;
-                        let productImage = dbImage;
-
+                        const productImage = resolveProductImage(drink);
                         const isSecretItem = drink.isSecret || drink.IsSecret || drink.isHidden || drink.IsHidden || (drink.categoryName || drink.CategoryName) === 'Secret Menu';
-
-                        if (!productImage) {
-                          if (isSecretItem) {
-                            // Use default or fallback
-                            productImage = imageMap[productName] || heroImage;
-                          } else if (lowerName === 'latte nghệ thuật') {
-                            productImage = "https://images.unsplash.com/photo-1534778101976-62847782c213?q=80&w=600&auto=format&fit=crop";
-                          } else if (lowerName === 'espresso alchemist') {
-                            productImage = "https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop";
-                          } else if (lowerName.includes('trà đào')) {
-                            productImage = "https://dayphache.edu.vn/wp-content/uploads/2020/02/tra-dao-da-xay-thom-ngon.jpg";
-                          } else if (lowerName.includes('latte')) {
-                            productImage = "https://vinbarista.com/vnt_upload/news/08_2022/latte_la_gi.jpg";
-                          } else if (lowerName.includes('espresso')) {
-                            productImage = heroImage;
-                          } else if (lowerName.includes('cold brew')) {
-                            productImage = "https://images.unsplash.com/photo-1517701604599-bb29b565090c?q=80&w=600&auto=format&fit=crop";
-                          } else if (drinkCategory.includes('bakery') || lowerName.includes('bánh')) {
-                            productImage = 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&q=80&w=800';
-                          } else {
-                            productImage = imageMap[productName] || heroImage;
-                          }
-                        }
 
                         const isRecommended = aiMood && (
                           (aiMood === 'Bitter' && (lowerName.includes('espresso') || lowerName.includes('cold brew') || lowerName.includes('macchiato'))) ||
@@ -404,27 +361,25 @@ const DrinkMenu = () => {
                         return (
                           <div
                             key={drink.productId || drink.id}
-                            className={`flex gap-6 group transition-all duration-500 hover:scale-[1.02] active:scale-[0.98] p-4 rounded-[2rem] bg-white hover:shadow-2xl border transition-all duration-700 ${isRecommended
-                              ? 'border-primary ring-2 ring-primary/20 shadow-[0_0_40px_rgba(var(--primary-rgb),0.15)] relative scale-[1.03] z-10'
-                              : 'border-outline-variant/10'
+                            className={`flex gap-4 group p-4 rounded-[1.5rem] bg-white hover:shadow-xl border transition-all duration-500 h-full ${isRecommended
+                              ? 'border-primary ring-2 ring-primary/20 shadow-[0_0_30px_rgba(var(--primary-rgb),0.12)] relative z-10'
+                              : 'border-stone-200/70 shadow-sm'
                               } ${isSecretItem ? 'border-amber-200 bg-gradient-to-br from-white to-amber-50/30' : ''} ${isSoldOut ? 'opacity-50 pointer-events-none' : ''}`}
                           >
                             {isRecommended && (
-                              <div className="absolute -top-4 -left-4 bg-primary text-white px-4 py-1 rounded-full text-[8px] font-bold uppercase tracking-widest shadow-lg animate-bounce z-20 flex items-center gap-1">
+                              <div className="absolute -top-3 -left-3 bg-primary text-white px-3 py-1 rounded-full text-[8px] font-bold uppercase tracking-widest shadow-lg animate-bounce z-20 flex items-center gap-1">
                                 <span className="material-symbols-outlined text-[10px]">auto_awesome</span>
                                 Perfect Match
                               </div>
                             )}
-                            <div className="w-28 h-28 shrink-0 overflow-hidden rounded-2xl bg-surface-container-low shadow-inner relative">
+                            <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 overflow-hidden rounded-2xl bg-stone-100 shadow-inner relative">
                               <img
-                                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-125"
+                                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                                 alt={productName}
                                 src={productImage}
-                                onError={(e) => { e.target.src = heroImage; }}
-
-
+                                onError={(e) => handleProductImageError(e, drink)}
                               />
-                              <div className="absolute inset-0 bg-gradient-to-t from-primary/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                              <div className="absolute inset-0 bg-gradient-to-t from-primary/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
 
                               {isLocked && (
                                 <div className="absolute inset-0 bg-stone-900/60 backdrop-blur-sm flex flex-col items-center justify-center text-white">
@@ -435,24 +390,24 @@ const DrinkMenu = () => {
                             </div>
 
                             {/* Info */}
-                            <div className="flex-1 text-center md:text-left">
-                              <div className="flex flex-col gap-2">
-                                <div className="flex flex-col md:flex-row md:items-end justify-between gap-2">
-                                  <h3 className={`text-xl font-headline font-bold ${isSecretItem ? 'text-amber-900' : 'text-[#4E342E]'}`}>{productName}</h3>
-                                  <span className="text-sm font-label font-bold text-[#4E342E] opacity-70 whitespace-nowrap">{new Intl.NumberFormat('vi-VN').format(drink.price)}đ</span>
+                            <div className="flex-1 min-w-0 flex flex-col justify-between text-left">
+                              <div>
+                                <div className="flex items-start justify-between gap-3">
+                                  <h3 className={`text-lg font-headline font-bold leading-snug line-clamp-2 ${isSecretItem ? 'text-amber-900' : 'text-[#4E342E]'}`}>{productName}</h3>
+                                  <span className="text-sm font-label font-bold text-[#4E342E] opacity-80 whitespace-nowrap shrink-0 pt-0.5">{new Intl.NumberFormat('vi-VN').format(drink.price)}đ</span>
                                 </div>
-                                <p className="text-sm text-[#4E342E]/60 mt-1 italic leading-relaxed font-light font-body">{drink.description || 'Hương vị tuyệt hảo từ Alchemist.'}</p>
+                                <p className="text-xs sm:text-sm text-[#4E342E]/70 mt-1.5 italic leading-relaxed font-light font-body line-clamp-2">{drink.description || 'Hương vị tuyệt hảo từ Alchemist.'}</p>
                               </div>
 
                               {isLocked ? (
-                                <div className="mt-4 flex items-center gap-2 text-stone-500">
+                                <div className="mt-3 flex items-center gap-2 text-stone-500">
                                   <span className="material-symbols-outlined text-sm">info</span>
                                   <span className="text-[10px] font-bold uppercase tracking-widest">Mua 5 món để mở khóa</span>
                                 </div>
                               ) : (
                                 <button
                                   onClick={() => handleAddClick({ ...drink, id: drink.productId || drink.id, imageURL: productImage, name: productName, isSecret: isSecretItem, isSoldOut: isSoldOut })}
-                                  className={`text-xs font-bold uppercase tracking-[0.2em] text-[#4E342E] flex items-center gap-2 mt-4 hover:gap-3 transition-all ${isSoldOut ? 'text-stone-300' : ''} ${isSecretItem ? 'text-amber-700' : ''}`}
+                                  className={`text-xs font-bold uppercase tracking-[0.18em] text-[#4E342E] flex items-center gap-2 mt-3 pt-1 hover:gap-3 transition-all w-fit cursor-pointer ${isSoldOut ? 'text-stone-300' : ''} ${isSecretItem ? 'text-amber-700' : ''}`}
                                 >
                                   {isSoldOut ? 'Notify Me' : 'Add to Order'}
                                   <span className="material-symbols-outlined text-sm">arrow_forward</span>
@@ -469,44 +424,44 @@ const DrinkMenu = () => {
             </section>
 
             {canAccessSecretMenu && (
-              <SecretMenu onAddClick={handleAddClick} />
+              <SecretMenu key={currentUser?.id ?? 'guest'} onAddClick={handleAddClick} />
             )}
           </div>
 
           {/* Sidebar for MemberCard & Stats */}
-          <aside className="space-y-12 sticky top-32 hidden lg:block">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 px-4">
+          <aside className="lg:col-span-4 xl:col-span-3 space-y-5 lg:sticky lg:top-24 hidden lg:block">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 px-2">
                 <span className="material-symbols-outlined text-primary text-sm">stars</span>
                 <span className="text-[10px] uppercase tracking-[0.3em] text-stone-400 font-bold">Your Rewards</span>
               </div>
-              <MemberCard userPoints={userPoints} totalOrders={totalOrders} />
+              <MemberCard userPoints={userPoints} totalOrders={totalOrders} compact />
             </div>
 
             {/* Daily Quest Section */}
-            <div className="bg-gradient-to-br from-stone-900 to-stone-800 rounded-[2rem] p-6 border border-yellow-500/20 shadow-xl overflow-hidden relative group">
-              <div className="absolute top-0 right-0 w-20 h-20 bg-yellow-500/10 blur-2xl -mr-10 -mt-10"></div>
-              <div className="flex items-center gap-3 mb-6">
-                <span className="material-symbols-outlined text-yellow-400 text-lg animate-bounce">rocket_launch</span>
+            <div className="bg-gradient-to-br from-stone-900 to-stone-800 rounded-2xl p-5 border border-yellow-500/20 shadow-lg overflow-hidden relative group">
+              <div className="absolute top-0 right-0 w-16 h-16 bg-yellow-500/10 blur-2xl -mr-8 -mt-8"></div>
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="material-symbols-outlined text-yellow-400 text-base">rocket_launch</span>
                 <h4 className="text-[10px] font-bold text-white uppercase tracking-[0.2em]">Nhiệm vụ hôm nay</h4>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {currentQuest && (
                   <div
                     onClick={handleQuestClick}
-                    className={`p-4 bg-white/5 rounded-xl border border-white/5 transition-colors ${
+                    className={`p-3.5 bg-white/5 rounded-xl border border-white/5 transition-colors ${
                       isQuestCompleted
                         ? 'cursor-default'
                         : 'cursor-pointer hover:bg-white/10 group/item'
                     }`}
                   >
-                    <div className="flex justify-between items-start mb-2">
+                    <div className="flex justify-between items-start gap-2 mb-2">
                       <p className="text-xs text-stone-300 font-bold leading-tight">
                         {isQuestCompleted ? `Đã hoàn thành! +${currentQuest.xp}XP` : currentQuest.title}
                       </p>
                       {!isQuestCompleted && (
-                        <span className="text-[8px] font-black text-yellow-400">{currentQuest.xp}XP</span>
+                        <span className="text-[9px] font-black text-yellow-400 shrink-0">{currentQuest.xp}XP</span>
                       )}
                     </div>
                     <div className="h-1 w-full bg-stone-700 rounded-full overflow-hidden">
@@ -522,14 +477,14 @@ const DrinkMenu = () => {
             </div>
 
             {/* Quick Stats or Promo */}
-            <div className="bg-stone-50 rounded-[2rem] p-6 border border-stone-100">
-              <h4 className="text-xs font-bold text-stone-800 uppercase tracking-widest mb-4">Daily Ritual</h4>
-              <div className="space-y-4">
-                <div className="flex justify-between items-center text-xs">
+            <div className="bg-stone-50 rounded-2xl p-5 border border-stone-100">
+              <h4 className="text-[10px] font-bold text-stone-800 uppercase tracking-widest mb-3">Daily Ritual</h4>
+              <div className="space-y-2.5">
+                <div className="flex justify-between items-center text-xs gap-2">
                   <span className="text-stone-500">Món uống yêu thích</span>
                   <span className="font-bold text-primary italic">Latte Alchemist</span>
                 </div>
-                <div className="flex justify-between items-center text-xs">
+                <div className="flex justify-between items-center text-xs gap-2">
                   <span className="text-stone-500">Số lần ghé thăm</span>
                   <span className="font-bold text-primary italic">12</span>
                 </div>

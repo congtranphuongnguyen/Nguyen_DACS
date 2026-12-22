@@ -1,23 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services';
 import { useAuth } from '../context/AuthContext';
+import { resolveProductImage, handleProductImageError } from '../utils/productImages';
 
 const SecretMenu = ({ onAddClick }) => {
-  const { isLoggedIn, currentUser } = useAuth();
+  const { isLoggedIn, authLoading, currentUser } = useAuth();
   const [secretProducts, setSecretProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [accessDenied, setAccessDenied] = useState(false);
 
-  const isUnlocked = !!currentUser?.isCoffeeLover || (currentUser?.totalOrders ?? 0) >= 5;
+  const isUnlocked = Boolean(
+    !authLoading &&
+    isLoggedIn &&
+    currentUser &&
+    currentUser.isCoffeeLover === true
+  );
 
   useEffect(() => {
-    if (!isLoggedIn || !isUnlocked) {
+    if (!isUnlocked) {
       setSecretProducts([]);
+      setError('');
+      setAccessDenied(false);
       setLoading(false);
       return;
     }
 
     let active = true;
+    setSecretProducts([]);
+    setAccessDenied(false);
     setLoading(true);
     setError('');
 
@@ -30,7 +41,12 @@ const SecretMenu = ({ onAddClick }) => {
       } catch (err) {
         console.error("Failed to load secret menu:", err);
         if (active) {
-          setError(err.message || 'Không thể tải Secret Menu.');
+          setSecretProducts([]);
+          if (err?.status === 401 || err?.status === 403) {
+            setAccessDenied(true);
+          } else {
+            setError(err.message || 'Không thể tải Secret Menu.');
+          }
         }
       } finally {
         if (active) {
@@ -40,10 +56,14 @@ const SecretMenu = ({ onAddClick }) => {
     };
     fetchSecret();
 
-    return () => { active = false; };
-  }, [isLoggedIn, isUnlocked, currentUser?.id, currentUser?.totalOrders]);
+    return () => {
+      active = false;
+      setSecretProducts([]);
+      setAccessDenied(false);
+    };
+  }, [isUnlocked, currentUser?.id, currentUser?.isCoffeeLover, currentUser?.totalOrders]);
 
-  if (!isUnlocked) return null;
+  if (!isUnlocked || accessDenied) return null;
 
   if (loading) {
     return (
@@ -87,9 +107,7 @@ const SecretMenu = ({ onAddClick }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {secretProducts.map((drink) => {
             const productName = drink.productName || drink.name || '';
-            const dbImage = drink.imageUrl || drink.imageURL || drink.ImageURL || drink.image;
-            // Mysterious/premium default image if none specified
-            const productImage = dbImage || "https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop";
+            const productImage = resolveProductImage(drink);
 
             return (
               <div 
@@ -104,6 +122,7 @@ const SecretMenu = ({ onAddClick }) => {
                     src={productImage} 
                     alt={productName}
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                    onError={(e) => handleProductImageError(e, drink)}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-stone-950/40 to-transparent"></div>
                 </div>

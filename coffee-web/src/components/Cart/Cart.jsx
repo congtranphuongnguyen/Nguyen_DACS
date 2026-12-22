@@ -3,22 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import { useUI } from '../../context/UIContext';
 import { api } from '../../services';
-
-const imageMap = {
-  'Espresso Alchemist': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-  'Espresso': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-  'Macchiato': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-  'Flat White': 'https://images.unsplash.com/photo-1510591509098-f4fdc6d0ff04?q=80&w=600&auto=format&fit=crop',
-  'Latte Nghệ Thuật': 'https://images.unsplash.com/photo-1534778101976-62847782c213?q=80&w=600&auto=format&fit=crop',
-  'Latte': 'https://vinbarista.com/vnt_upload/news/08_2022/latte_la_gi.jpg',
-  'Cold Brew': 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?q=80&w=600&auto=format&fit=crop',
-  'Iced Vanilla Latte': 'https://vinbarista.com/vnt_upload/news/08_2022/latte_la_gi.jpg',
-  'Butter Croissant': 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&q=80&w=800',
-  'Chocolate Muffin': 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&q=80&w=800',
-  'Trà Đào Đá Xay': 'https://dayphache.edu.vn/wp-content/uploads/2020/02/tra-dao-da-xay-thom-ngon.jpg'
-};
-
-const DEFAULT_IMAGE = "https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800";
+import { resolveProductImage, handleProductImageError } from '../../utils/productImages';
 
 const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity }) => {
   const { cartSubtotal, cartTotal, appliedReward, freeGift, isCoffeeLover, cartWithGifts, discount, addToCart, cartCount } = useCart();
@@ -36,17 +21,13 @@ const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity }) => {
           productId: p.productId || p.id,
           name: p.productName || p.name,
           price: p.price,
-          image: p.ImageURL || p.imageURL || p.imageUrl || imageMap[p.productName] || DEFAULT_IMAGE,
+          image: resolveProductImage(p),
           label: p.label || p.CategoryName || 'Bakery',
         })));
       })
       .catch(() => {});
     return () => { active = false; };
   }, []);
-
-  const handleImageError = (e) => {
-    e.target.src = 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800';
-  };
 
   const handleRemove = (id, customization, idx) => {
     setRemovingId(`${id}-${idx}`);
@@ -93,8 +74,7 @@ const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity }) => {
               cartWithGifts.map((item, idx) => {
                 // Robust Fallback Logic for Names and Images
                 const itemName = item.name || item.productName || 'Unnamed Ritual';
-                const mappedImageKey = Object.keys(imageMap).find(key => key.toLowerCase() === itemName.toLowerCase());
-                const finalImage = item.imageUrl || item.imageURL || item.ImageURL || item.image || (mappedImageKey ? imageMap[mappedImageKey] : DEFAULT_IMAGE);
+                const finalImage = resolveProductImage(item);
 
                 return (
                   <div
@@ -107,7 +87,7 @@ const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity }) => {
                         src={finalImage}
                         alt={itemName}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                        onError={handleImageError}
+                        onError={(e) => handleProductImageError(e, item)}
                       />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -198,10 +178,10 @@ const Cart = ({ isOpen, onClose, items, onRemove, onUpdateQuantity }) => {
                   <div key={rec.id} className="min-w-[150px] group cursor-pointer" onClick={() => addToCart(rec)}>
                     <div className="relative aspect-square rounded-[1.5rem] overflow-hidden bg-white shadow-sm mb-3 border border-outline-variant/10">
                       <img
-                        src={rec.image || (imageMap[rec.name] || DEFAULT_IMAGE)}
+                        src={resolveProductImage(rec)}
                         alt={rec.name}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                        onError={handleImageError}
+                        onError={(e) => handleProductImageError(e, rec)}
                       />
                       <div className="absolute inset-0 bg-primary/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <span className="material-symbols-outlined text-white text-3xl">add_circle</span>

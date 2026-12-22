@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ProjectCoffee.Backend")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7a4a26c23cffee238fde5ad8378936192f861e7c")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e04613d97be578b34176573eee8a6b3d23b6c46e")]
 [assembly: System.Reflection.AssemblyProductAttribute("ProjectCoffee.Backend")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ProjectCoffee.Backend")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

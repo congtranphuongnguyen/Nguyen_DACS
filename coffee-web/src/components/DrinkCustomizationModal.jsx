@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { resolveProductImage, handleProductImageError } from '../utils/productImages';
 
 const DrinkCustomizationModal = ({ product, isOpen, onClose, onAddToCart }) => {
   if (!isOpen || !product) return null;
 
   const basePrice = product.price || 0;
   const productName = product.productName || product.name || '';
-  const productImage = product.imageURL || product.imageUrl || product.image;
+  const productImage = resolveProductImage(product);
 
   // Option states
   const [selectedSize, setSelectedSize] = useState('M'); // S, M, L
@@ -81,9 +82,7 @@ const DrinkCustomizationModal = ({ product, isOpen, onClose, onAddToCart }) => {
               src={productImage}
               alt={productName}
               className="w-full h-full object-cover"
-              onError={(e) => {
-                e.target.src = "https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800";
-              }}
+              onError={(e) => handleProductImageError(e, product)}
             />
           </div>
           <div>

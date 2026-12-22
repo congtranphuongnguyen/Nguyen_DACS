@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 
-const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
+const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0, compact = false }) => {
   const { currentUser } = useAuth();
   const [isWheelOpen, setIsWheelOpen] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -49,32 +49,32 @@ const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
   };
 
   return (
-    <div className={`max-w-md mx-auto p-1 animate-in fade-in zoom-in duration-700 relative ${isCoffeeLover ? 'group' : ''}`}>
+    <div className={`${compact ? 'w-full p-0.5' : 'max-w-md mx-auto p-1'} animate-in fade-in zoom-in duration-700 relative ${isCoffeeLover ? 'group' : ''}`}>
       {/* Glow Effect for Coffee Lover */}
       {isCoffeeLover && (
-        <div className="absolute -inset-1 bg-gradient-to-r from-yellow-600 via-yellow-400 to-yellow-600 rounded-[2.7rem] blur-xl opacity-30 group-hover:opacity-60 transition duration-1000 group-hover:duration-200 animate-pulse"></div>
+        <div className={`absolute -inset-1 bg-gradient-to-r from-yellow-600 via-yellow-400 to-yellow-600 ${compact ? 'rounded-[1.9rem] blur-md opacity-20 group-hover:opacity-35' : 'rounded-[2.7rem] blur-xl opacity-30 group-hover:opacity-60'} transition duration-1000 group-hover:duration-200 animate-pulse`}></div>
       )}
 
-      <div className={`bg-gradient-to-br from-stone-900 via-stone-800 to-black rounded-[2.5rem] p-8 shadow-2xl relative overflow-hidden border ${isCoffeeLover ? 'border-yellow-500/30 shadow-[0_0_30px_rgba(234,179,8,0.2)]' : 'border-white/5'}`}>
+      <div className={`bg-gradient-to-br from-stone-900 via-stone-800 to-black ${compact ? 'rounded-[1.75rem] p-5 shadow-lg' : 'rounded-[2.5rem] p-8 shadow-2xl'} relative overflow-hidden border ${isCoffeeLover ? 'border-yellow-500/30 shadow-[0_0_24px_rgba(234,179,8,0.16)]' : 'border-white/5'}`}>
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 blur-[60px] -mr-16 -mt-16"></div>
         <div className="absolute bottom-0 left-0 w-24 h-24 bg-primary/10 blur-[40px] -ml-12 -mb-12"></div>
 
         {/* Card Header */}
-        <div className="flex justify-between items-start mb-10 relative z-10">
-          <div className="flex gap-4 items-center">
-            <div className={`w-16 h-16 rounded-2xl overflow-hidden border-2 transition-all duration-500 ${isCoffeeLover ? 'border-yellow-400 shadow-[0_0_15px_rgba(250,204,21,0.5)] scale-105' : 'border-white/10'}`}>
+        <div className={`flex justify-between items-start ${compact ? 'mb-5 gap-3' : 'mb-10'} relative z-10`}>
+          <div className={`flex ${compact ? 'gap-3' : 'gap-4'} items-center min-w-0`}>
+            <div className={`${compact ? 'w-12 h-12 rounded-xl' : 'w-16 h-16 rounded-2xl'} overflow-hidden border-2 shrink-0 transition-all duration-500 ${isCoffeeLover ? 'border-yellow-400 shadow-[0_0_15px_rgba(250,204,21,0.5)] scale-105' : 'border-white/10'}`}>
               <img 
                 src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=200&auto=format&fit=crop" 
                 alt="Avatar" 
                 className="w-full h-full object-cover"
               />
             </div>
-            <div>
-              <span className={`text-[10px] uppercase tracking-[0.4em] font-bold ${isCoffeeLover ? 'text-yellow-400' : 'text-primary'}`}>
+            <div className="min-w-0">
+              <span className={`text-[9px] uppercase tracking-[0.3em] font-bold ${isCoffeeLover ? 'text-yellow-400' : 'text-primary'}`}>
                 {isCoffeeLover ? 'Legendary Member' : 'Alchemist Club'}
               </span>
-              <h3 className="text-xl font-headline font-bold text-white mt-1 italic">Master Brewer</h3>
+              <h3 className={`${compact ? 'text-base' : 'text-xl'} font-headline font-bold text-white mt-0.5 italic truncate`}>Master Brewer</h3>
               {isCoffeeLover && (
                 <div className="mt-1 flex items-center gap-1">
                   <span className="material-symbols-outlined text-yellow-400 text-xs fill-1">workspace_premium</span>
@@ -83,14 +83,14 @@ const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
               )}
             </div>
           </div>
-          <div className={`bg-white/10 backdrop-blur-md px-4 py-2 rounded-2xl border text-center transition-all ${isCoffeeLover ? 'border-yellow-400/40 shadow-inner' : 'border-white/10'}`}>
+          <div className={`bg-white/10 backdrop-blur-md ${compact ? 'px-3 py-1.5 rounded-xl' : 'px-4 py-2 rounded-2xl'} border text-center shrink-0 transition-all ${isCoffeeLover ? 'border-yellow-400/40 shadow-inner' : 'border-white/10'}`}>
             <span className="block text-[8px] uppercase tracking-widest text-stone-400 font-bold">Level</span>
-            <span className={`text-xl font-headline font-bold italic ${isCoffeeLover ? 'text-yellow-400 drop-shadow-[0_0_5px_rgba(250,204,21,0.5)]' : 'text-primary'}`}>{level}</span>
+            <span className={`${compact ? 'text-base' : 'text-xl'} font-headline font-bold italic ${isCoffeeLover ? 'text-yellow-400 drop-shadow-[0_0_5px_rgba(250,204,21,0.5)]' : 'text-primary'}`}>{level}</span>
           </div>
         </div>
 
         {/* Progress Section */}
-        <div className="space-y-4 mb-10 relative z-10">
+        <div className={`${compact ? 'space-y-2.5 mb-5' : 'space-y-4 mb-10'} relative z-10`}>
           <div className="flex justify-between items-end">
             <span className="text-[10px] uppercase tracking-widest text-stone-400 font-bold">Experience</span>
             <span className="text-xs font-bold text-white">{pointsInLevel} / 1000 <span className="text-primary ml-1">XP</span></span>
@@ -105,12 +105,12 @@ const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
         </div>
 
         {/* Badges Section */}
-        <div className="mb-10 relative z-10">
-          <h4 className="text-[10px] uppercase tracking-widest text-stone-400 font-bold mb-4">Achievements</h4>
-          <div className="flex gap-4">
-            <div className={`group relative transition-all duration-500 ${isCoffeeLover ? 'scale-110' : 'opacity-40'}`}>
-              <div className={`w-12 h-12 rounded-full flex items-center justify-center border transition-all duration-500 shadow-lg ${isCoffeeLover ? 'bg-yellow-400/20 border-yellow-400 shadow-yellow-400/20' : 'bg-stone-800 border-white/5'}`}>
-                <span className={`material-symbols-outlined text-xl ${isCoffeeLover ? 'text-yellow-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]' : 'text-stone-500'}`}>favorite</span>
+        <div className={`${compact ? 'mb-5' : 'mb-10'} relative z-10`}>
+          <h4 className="text-[10px] uppercase tracking-widest text-stone-400 font-bold mb-3">Achievements</h4>
+          <div className="flex gap-3">
+            <div className={`group relative transition-all duration-500 ${isCoffeeLover ? 'scale-105' : 'opacity-40'}`}>
+              <div className={`${compact ? 'w-10 h-10' : 'w-12 h-12'} rounded-full flex items-center justify-center border transition-all duration-500 shadow-lg ${isCoffeeLover ? 'bg-yellow-400/20 border-yellow-400 shadow-yellow-400/20' : 'bg-stone-800 border-white/5'}`}>
+                <span className={`material-symbols-outlined ${compact ? 'text-lg' : 'text-xl'} ${isCoffeeLover ? 'text-yellow-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]' : 'text-stone-500'}`}>favorite</span>
               </div>
               <span className={`absolute -bottom-6 left-1/2 -translate-x-1/2 text-[7px] uppercase tracking-widest font-bold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity ${isCoffeeLover ? 'text-yellow-400' : 'text-stone-500'}`}>
                 {isCoffeeLover ? 'Unlocked: Coffee Lover' : 'Locked: Coffee Lover'}
@@ -118,8 +118,8 @@ const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
             </div>
             
             <div className="group relative opacity-40">
-              <div className="w-12 h-12 bg-stone-800 rounded-full flex items-center justify-center border border-white/5">
-                <span className="material-symbols-outlined text-stone-500 text-xl">workspace_premium</span>
+              <div className={`${compact ? 'w-10 h-10' : 'w-12 h-12'} bg-stone-800 rounded-full flex items-center justify-center border border-white/5`}>
+                <span className={`material-symbols-outlined text-stone-500 ${compact ? 'text-lg' : 'text-xl'}`}>workspace_premium</span>
               </div>
               <span className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[7px] uppercase tracking-widest text-stone-500 font-bold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity">Early Bird</span>
             </div>
@@ -130,7 +130,7 @@ const MemberCard = ({ userPoints = 0, totalOrders: propTotalOrders = 0 }) => {
         <button 
           onClick={() => setIsWheelOpen(true)}
           disabled={hasSpun}
-          className={`w-full py-4 rounded-2xl font-bold uppercase text-[10px] tracking-[0.3em] transition-all shadow-xl active:scale-95 flex items-center justify-center gap-2 ${hasSpun ? 'bg-stone-800 text-stone-500 cursor-not-allowed opacity-50' : 'bg-white text-stone-900 hover:bg-primary hover:text-white'}`}
+          className={`w-full ${compact ? 'py-3 rounded-xl' : 'py-4 rounded-2xl'} font-bold uppercase text-[10px] tracking-[0.25em] transition-all shadow-xl active:scale-95 flex items-center justify-center gap-2 ${hasSpun ? 'bg-stone-800 text-stone-500 cursor-not-allowed opacity-50' : 'bg-white text-stone-900 hover:bg-primary hover:text-white'}`}
         >
           <span className="material-symbols-outlined text-sm">casino</span>
           {hasSpun ? 'Bạn đã dùng lượt quay hôm nay' : 'Lucky Spin'}

@@ -21,9 +21,13 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    // Clean up legacy insecure localStorage auth keys if present
+    // Clean up legacy insecure localStorage auth/loyalty keys if present
     localStorage.removeItem('registeredUsers');
     localStorage.removeItem('currentUser');
+    localStorage.removeItem('isCoffeeLover');
+    localStorage.removeItem('ordersCount');
+    localStorage.removeItem('ritual_orders');
+    localStorage.removeItem('activeReward');
     refreshUser();
   }, [refreshUser]);
 
@@ -59,6 +63,8 @@ export const AuthProvider = ({ children }) => {
     } catch {
       // Clear local auth state even if network request fails
     } finally {
+      localStorage.removeItem('isCoffeeLover');
+      localStorage.removeItem('ordersCount');
       setCurrentUser(null);
     }
   };

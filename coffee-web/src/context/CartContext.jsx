@@ -14,7 +14,7 @@ export const useCart = () => {
 };
 
 export const CartProvider = ({ children }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isLoggedIn, authLoading } = useAuth();
   const [cart, setCart] = useState(() => {
     const saved = localStorage.getItem('cart');
     return saved ? JSON.parse(saved) : [];
@@ -23,7 +23,7 @@ export const CartProvider = ({ children }) => {
   const { showToast } = useUI();
 
   const totalPurchased = currentUser?.totalOrders ?? 0;
-  const isCoffeeLover = !!currentUser?.isCoffeeLover || totalPurchased >= 5;
+  const isCoffeeLover = !authLoading && isLoggedIn && (!!currentUser?.isCoffeeLover || totalPurchased >= 5);
 
   useEffect(() => {
     localStorage.setItem('cart', JSON.stringify(cart));
