@@ -45,9 +45,9 @@ const Register = () => {
 
     setSubmitting(true);
     try {
-      const result = await register({ 
-        email: formData.email, 
-        password: formData.password, 
+      const result = await register({
+        email: formData.email,
+        password: formData.password,
         fullName: formData.fullName
       });
 
@@ -83,9 +83,9 @@ const Register = () => {
     <main className="grid grid-cols-1 lg:grid-cols-2 -mt-32 -mx-6 md:-mx-12 min-h-screen">
       {/* Visual Side (Left) */}
       <div className="hidden lg:block relative overflow-hidden">
-        <img 
-          alt="Freshly roasted coffee beans" 
-          className="absolute inset-0 w-full h-full object-cover" 
+        <img
+          alt="Freshly roasted coffee beans"
+          className="absolute inset-0 w-full h-full object-cover"
           src="https://lh3.googleusercontent.com/aida-public/AB6AXuCemSWHN8eClzp5eppycolnwovAMv95Vx-L86rpFPRGHnXSNZvKyalkWFcWWxWz6P5yzKvNW6EGHyQQjaAvT5YNryYn00po3oH_arVdtWPbgzz7RfJqw8M6ftzGNh8QoIVe-kdkKo72diJTVrH1LaVXSXCQsQs0Eq2-hS46-S-hc0vfFvmiFLEYC4pka83y_n3RD1ClSUKWqLXbcEKXeFG6wrgQjXrBK1Xk_Qw_mK0k9rwDdRC_ncXzL3r3VWNYJ6wR3Ok8UOLlXCg"
         />
         <div className="absolute inset-0 bg-stone-900/40 backdrop-brightness-75"></div>
@@ -118,28 +118,28 @@ const Register = () => {
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div className="space-y-2">
               <label className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone-400 ml-1" htmlFor="fullName">Full Name</label>
-              <input 
-                className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 placeholder-stone-300 font-medium outline-none" 
-                id="fullName" 
-                name="fullName" 
+              <input
+                className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 placeholder-stone-300 font-medium outline-none"
+                id="fullName"
+                name="fullName"
                 value={formData.fullName}
                 onChange={handleChange}
-                placeholder="Alexander Sterling" 
-                required 
+                placeholder="Alexander Sterling"
+                required
                 type="text"
               />
             </div>
 
             <div className="space-y-2">
               <label className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone-400 ml-1" htmlFor="email">Email Address</label>
-              <input 
-                className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 placeholder-stone-300 font-medium outline-none" 
-                id="email" 
-                name="email" 
+              <input
+                className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 placeholder-stone-300 font-medium outline-none"
+                id="email"
+                name="email"
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="alexander@ritual.com" 
-                required 
+                placeholder="alexander@ritual.com"
+                required
                 type="email"
               />
             </div>
@@ -147,29 +147,29 @@ const Register = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone-400 ml-1" htmlFor="password">Password</label>
-                <input 
-                  className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 outline-none" 
-                  id="password" 
-                  name="password" 
+                <input
+                  className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 outline-none"
+                  id="password"
+                  name="password"
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="••••••••" 
+                  placeholder="••••••••"
                   minLength={8}
-                  required 
+                  required
                   type="password"
                 />
               </div>
               <div className="space-y-2">
                 <label className="block text-[10px] font-bold uppercase tracking-[0.2em] text-stone-400 ml-1" htmlFor="confirmPassword">Confirm</label>
-                <input 
-                  className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 outline-none" 
-                  id="confirmPassword" 
-                  name="confirmPassword" 
+                <input
+                  className="w-full px-5 py-4 bg-stone-50 border-none rounded-xl focus:ring-2 focus:ring-stone-800 transition-all duration-200 outline-none"
+                  id="confirmPassword"
+                  name="confirmPassword"
                   value={formData.confirmPassword}
                   onChange={handleChange}
-                  placeholder="••••••••" 
+                  placeholder="••••••••"
                   minLength={8}
-                  required 
+                  required
                   type="password"
                 />
               </div>
@@ -177,13 +177,13 @@ const Register = () => {
 
             <div className="flex items-start gap-3 py-2">
               <div className="flex items-center h-5">
-                <input 
-                  className="h-5 w-5 rounded-md border-stone-200 text-stone-800 focus:ring-stone-800 bg-stone-50 transition-all cursor-pointer" 
-                  id="terms" 
-                  name="terms" 
+                <input
+                  className="h-5 w-5 rounded-md border-stone-200 text-stone-800 focus:ring-stone-800 bg-stone-50 transition-all cursor-pointer"
+                  id="terms"
+                  name="terms"
                   checked={formData.terms}
                   onChange={handleChange}
-                  required 
+                  required
                   type="checkbox"
                 />
               </div>
@@ -194,8 +194,8 @@ const Register = () => {
               </div>
             </div>
 
-            <button 
-              className="w-full bg-stone-800 text-white py-5 px-6 rounded-xl font-bold tracking-widest shadow-xl hover:bg-stone-700 active:scale-[0.98] transition-all duration-300 uppercase text-xs disabled:opacity-60 disabled:cursor-not-allowed" 
+            <button
+              className="w-full bg-stone-800 text-white py-5 px-6 rounded-xl font-bold tracking-widest shadow-xl hover:bg-stone-700 active:scale-[0.98] transition-all duration-300 uppercase text-xs disabled:opacity-60 disabled:cursor-not-allowed"
               type="submit"
               disabled={submitting}
             >
@@ -205,7 +205,7 @@ const Register = () => {
 
           <div className="mt-12 pt-8 border-t border-stone-100 text-center">
             <p className="text-stone-500 font-medium">
-              Already have a ritual? 
+              Already have a ritual?
               <Link className="text-stone-900 font-bold ml-2 hover:underline" to="/login">Sign In</Link>
             </p>
           </div>
